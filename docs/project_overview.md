@@ -1,6 +1,6 @@
 # StrikeZone — Project Overview
 
-> **Status:** Foundation / Phase 0
+> **Status:** Phase 3 — Asset Delivery System
 > **Repository:** https://github.com/DevPratham404/StrikeZone.git
 > **Last updated:** 2026-12-06
 

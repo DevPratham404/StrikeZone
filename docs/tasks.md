@@ -11,7 +11,7 @@
 | 0 | Foundation & tooling | In Progress |
 | 1 | Single-player movement sandbox | In Progress |
 | 2 | Multiplayer vertical slice | In Progress |
-| 3 | Asset delivery system | Todo |
+| 3 | Asset delivery system | Completed |
 | 4 | Core gameplay & match loop | Todo |
 | 5 | Presentation, performance & hardening | Todo |
 
@@ -61,13 +61,14 @@
 
 | # | Task | Status | Notes |
 |---|---|---|---|
-| 3.1 | Define versioned asset manifest schema | Todo | Hash + priority |
-| 3.2 | Implement IndexedDB metadata store | Todo | `strikezone-assets` |
-| 3.3 | Implement Cache API binary store | Todo | `strikezone-v1` |
-| 3.4 | Hash verification + resumable/retry downloads | Todo | |
-| 3.5 | Background prefetch with progress UI | Todo | Critical vs optional |
-| 3.6 | Eviction and quota fallback | Todo | LRU optional assets |
-| 3.7 | Wire GLB/texture loading through asset manager | Todo | |
+| 3.1 | Define versioned asset manifest schema | Completed | `public/version.json`, schema v1, hash + priority |
+| 3.2 | Implement IndexedDB metadata store | Completed | `strikezone-assets` / `records` + `meta` |
+| 3.3 | Implement Cache API binary store | Completed | `strikezone-assets-v1`, content-addressed keys |
+| 3.4 | Hash verification + resumable/retry downloads | Completed | SHA-256 verification, 2 retries, streamed progress |
+| 3.5 | Background prefetch with progress UI | Completed | `DownloadLobby`, critical vs optional |
+| 3.6 | Eviction and quota fallback | Completed | Stale pruning + memory fallback; LRU polish later |
+| 3.7 | Wire GLB/texture loading through asset manager | Completed | `loadGLTF` cached parse, weapon view-model swap |
+| 3.8 | Reproducible demo asset + manifest generator | Completed | `npm run assets:generate` |
 
 ## Phase 4 — Core Gameplay & Match Loop
 

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d";
 import { InputController } from "./InputController";
 import { PhysicsWorld } from "./PhysicsWorld";
+import type { AssetManager } from "./AssetManager";
 import type { Hud } from "../ui/Hud";
 import type { NetworkClient, WelcomeInfo } from "../network/NetworkClient";
 import type {
@@ -105,10 +106,12 @@ export class Game {
   private inputSeq = 0;
   private clientTick = 0;
   private reportedPlayerCount = -1;
+  private weaponAssetLoaded = false;
 
   constructor(
     private readonly hud: Hud,
     private readonly network: NetworkClient,
+    private readonly assets?: AssetManager,
   ) {
     const canvas = document.getElementById("game-canvas");
     if (!(canvas instanceof HTMLCanvasElement)) {
@@ -185,6 +188,12 @@ export class Game {
 
     this.lastFrameMs = performance.now();
     this.frameHandle = requestAnimationFrame(this.animate);
+    void this.loadCachedAssets();
+  }
+
+  /** Called after the lobby finishes downloading critical packs. */
+  refreshCachedAssets(): void {
+    void this.loadCachedAssets();
   }
 
   dispose(): void {
@@ -473,6 +482,49 @@ export class Game {
         }
       }
     });
+  }
+
+  /**
+   * Load the weapon view-model from the local asset cache. GLTFLoader parses
+   * the cached ArrayBuffer directly, so this never triggers a second download.
+   */
+  private async loadCachedAssets(): Promise<void> {
+    if (!this.assets || this.weaponAssetLoaded || this.disposed) {
+      return;
+    }
+
+    try {
+      const manifest = await this.assets.init();
+      const weaponAsset = manifest.assets.find(
+        (asset) => asset.kind === "weapon" && asset.priority === "critical",
+      );
+      if (!weaponAsset || !(await this.assets.isCached(weaponAsset.key))) {
+        return;
+      }
+
+      const gltf = await this.assets.loadGLTF(weaponAsset.key);
+      if (this.disposed) {
+        this.disposeGroup(gltf.scene);
+        return;
+      }
+
+      for (const child of [...this.weapon.children]) {
+        this.weapon.remove(child);
+        this.disposeGroup(child);
+      }
+
+      gltf.scene.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+      this.weapon.add(gltf.scene);
+      this.weaponAssetLoaded = true;
+      console.info(`[assets] Loaded cached view-model ${weaponAsset.key}`);
+    } catch (error) {
+      console.warn("[assets] Cached view-model unavailable; keeping procedural weapon", error);
+    }
   }
 
   private updateRemotePlayers(now: number): void {

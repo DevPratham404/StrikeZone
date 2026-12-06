@@ -44,8 +44,8 @@ export class Hud {
     this.deployButton.disabled = false;
     this.deployLabel.textContent = "CLICK TO DEPLOY";
     this.bootStatus.dataset.state = "ready";
-    this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // LINK READY";
-    this.eyebrow.textContent = "NETWORK BUILD // PHASE 2";
+    this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // ASSETS READY";
+    this.eyebrow.textContent = "ASSET BUILD // PHASE 3";
   }
 
   setPlaying(): void {

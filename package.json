@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "server": "tsx server/src/index.ts"
+    "server": "tsx server/src/index.ts",
+    "assets:generate": "node scripts/generate-demo-assets.mjs"
   },
   "engines": {
     "node": ">=22"

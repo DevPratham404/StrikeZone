@@ -50,14 +50,90 @@
         </div>
       </div>
 
+      <div id="download-lobby" class="download-lobby" role="dialog" aria-modal="true" aria-labelledby="lobby-title">
+        <div class="lobby-grid" aria-hidden="true"></div>
+
+        <header class="lobby-topbar">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-name">STRIKE<span>ZONE</span></span>
+            <span class="brand-tag">PHASE 3</span>
+          </div>
+          <div class="lobby-build">
+            <span>BUILD</span>
+            <strong id="lobby-build-id">—</strong>
+          </div>
+        </header>
+
+        <main class="lobby-main">
+          <section class="lobby-hero">
+            <p class="eyebrow">ASSET DELIVERY // PHASE 3</p>
+            <h2 id="lobby-title">PREPARING <span>STRIKEZONE</span></h2>
+            <p class="lobby-lede">
+              Required packs stream once, verify with SHA-256, and stay on this device for instant
+              future matches. Optional audio continues downloading in the background.
+            </p>
+
+            <div class="lobby-meter">
+              <div class="lobby-meter-head">
+                <span id="lobby-status">CHECKING DEVICE CACHE</span>
+                <strong id="lobby-percent">0%</strong>
+              </div>
+              <div class="lobby-bar" role="progressbar" aria-label="Asset download progress">
+                <span id="lobby-bar-fill"></span>
+              </div>
+              <div class="lobby-meter-meta">
+                <span id="lobby-bytes">0 B / 0 B</span>
+                <span id="lobby-speed">IDLE</span>
+                <span id="lobby-cache-state">CACHE —</span>
+              </div>
+            </div>
+
+            <div class="lobby-actions">
+              <button id="lobby-enter" class="deploy-button" type="button" disabled>
+                <span>PREPARING ASSETS</span>
+                <span class="button-sheen" aria-hidden="true"></span>
+              </button>
+              <button id="lobby-optional" class="lobby-ghost" type="button" disabled>
+                DOWNLOAD OPTIONAL PACKS
+              </button>
+              <button id="lobby-retry" class="lobby-ghost lobby-retry" type="button" hidden>
+                RETRY
+              </button>
+            </div>
+
+            <p id="lobby-error" class="lobby-error" hidden></p>
+            <p class="lobby-storage-note">
+              INDEXEDDB METADATA · CACHE API BINARIES · OFFLINE-FRIENDLY REPLAYS
+            </p>
+          </section>
+
+          <section class="lobby-packs" aria-label="Asset packs">
+            <div class="lobby-packs-head">
+              <div>
+                <p class="eyebrow">PACK MANIFEST</p>
+                <h3>GAME RESOURCES</h3>
+              </div>
+              <span id="lobby-pack-count">0 PACKS</span>
+            </div>
+            <div id="lobby-pack-list" class="pack-list"></div>
+          </section>
+        </main>
+
+        <footer class="lobby-footer">
+          <span>STRIKEZONE // RESOURCE MANAGER</span>
+          <span>VERSIONED · HASH VERIFIED · DEVICE CACHED</span>
+        </footer>
+      </div>
+
       <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
         <div class="overlay-grid" aria-hidden="true"></div>
         <section class="overlay-card">
-          <p class="eyebrow" id="overlay-eyebrow">NETWORK BUILD // PHASE 2</p>
+          <p class="eyebrow" id="overlay-eyebrow">ASSET BUILD // PHASE 3</p>
           <h1 id="overlay-title">STRIKE<span>ZONE</span></h1>
           <p class="lede">
             A browser-native 3D arena shooter. Fast movement, clean silhouettes, zero installs.
-            This build adds an authoritative 20 Hz server, client prediction, and remote players.
+            Packs stream once, verify locally, and load instantly from device storage.
           </p>
 
           <div class="controls-grid">
@@ -74,7 +150,7 @@
 
           <div class="boot-status" id="boot-status" data-state="loading">
             <span class="boot-dot" aria-hidden="true"></span>
-            <span id="boot-message">Loading Three.js and Rapier…</span>
+            <span id="boot-message">Loading renderer, physics, and asset manifest…</span>
           </div>
 
           <p class="fine-print">

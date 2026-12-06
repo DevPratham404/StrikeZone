@@ -2,7 +2,7 @@
 
 Browser-native 3D multiplayer FPS. Built with Vite, TypeScript, Three.js, Rapier, and a Node.js WebSocket server.
 
-> **Status:** Phase 2 multiplayer movement slice. Authoritative server, prediction, and remote players are live; combat is next.
+> **Status:** Phase 3 asset delivery. Versioned packs stream once, verify with SHA-256, cache on device, and load instantly on later matches; combat is next.
 
 ## Quick Start
 
@@ -28,6 +28,7 @@ Open <http://localhost:5173>. The WebSocket server runs at <http://localhost:808
 | `npm run build` | Typecheck and build the client to `dist/` |
 | `npm run preview` | Preview the production client build |
 | `npm run server` | Run the server once with `tsx` |
+| `npm run assets:generate` | Regenerate demo GLBs/WAVs and `public/version.json` |
 
 ### Environment
 
@@ -48,16 +49,17 @@ unset so the client uses the Vite proxy at `/ws`.
 ```text
 strikeZone/
 ├─ docs/                  # Project memory: architecture, ADRs, tasks, bugs
-├─ public/                # Static assets (favicon, future game assets)
+├─ public/                # Static assets, demo packs, and version.json manifest
+├─ scripts/               # Demo asset + manifest generation
 ├─ server/src/            # Node.js authoritative 20 Hz game server
 ├─ shared/
 │  ├─ net/                # Protocol types shared by client and server
 │  ├─ world/              # Canonical arena layout and colliders
 │  └─ movement.ts         # Shared movement constants and math
 ├─ src/
-│  ├─ core/               # Game loop, input, physics, rendering
+│  ├─ core/               # Game loop, input, physics, rendering, asset manager
 │  ├─ network/            # WebSocket client + reconnect/ping
-│  ├─ ui/                 # DOM HUD and menu state
+│  ├─ ui/                 # DOM HUD, download lobby, menu state
 │  ├─ main.ts             # Browser entry point
 │  └─ styles.css          # HUD / menu visuals
 ├─ index.html
@@ -74,7 +76,7 @@ strikeZone/
 - [Task Backlog](docs/tasks.md)
 - [Bug Tracker](docs/bug_tracker.md)
 
-## Current Phase 2 Build
+## Current Phase 3 Build
 
 - Pointer-lock FPS camera with WASD, sprint, jump, and gravity.
 - Rapier kinematic character controller with collision, autostep, and snap-to-ground.
@@ -83,6 +85,11 @@ strikeZone/
 - Sequenced input packets (WASD, sprint, jump, yaw, pitch) with server-side validation.
 - Client-side prediction and reconciliation that replays unacknowledged inputs after corrections.
 - Remote player capsule meshes with nameplates, interpolated 100 ms behind the latest snapshot.
+- FF/BGMI-style download lobby with pack sizes, streamed progress, speed, and verification states.
+- `/version.json` manifest validated client-side; SHA-256 verified before anything is cached.
+- IndexedDB metadata + Cache API binaries under `strikezone-assets`, with memory fallback.
+- Critical packs gate entry; optional audio continues downloading in the background.
+- Cached weapon GLB parses through `GLTFLoader` and replaces the procedural view-model.
 - WebSocket join/leave events, reconnect, RTT ping, and `/health` diagnostics.
 - Vite production build with Rapier's WASM served as a separate, cacheable asset.
 
@@ -90,9 +97,9 @@ strikeZone/
 
 1. **Phase 0** — repository, docs, tooling, running foundation shell. ✅
 2. **Phase 1** — movement tuning, arena iteration, debug tools. ✅
-3. **Phase 2** — authoritative rooms, prediction, reconciliation, snapshots. 🚧
-4. **Phase 3** — versioned IndexedDB + Cache API asset delivery.
-5. **Phase 4** — weapons, damage, respawn, Team Deathmatch.
+3. **Phase 2** — authoritative rooms, prediction, reconciliation, snapshots. ✅
+4. **Phase 3** — versioned IndexedDB + Cache API asset delivery. ✅
+5. **Phase 4** — weapons, damage, respawn, Team Deathmatch. 🚧
 6. **Phase 5** — presentation, performance, security, deploy.
 
 ## License

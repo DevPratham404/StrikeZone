@@ -1,6 +1,6 @@
 # StrikeZone — Architecture
 
-> **Status:** Phase 2 netcode implemented; update this document as implementation lands.
+> **Status:** Phase 3 asset delivery implemented; update this document as implementation lands.
 > **Last updated:** 2026-12-06
 
 ## 1. Design Goals
@@ -42,11 +42,11 @@ strikeZone/
 │  ├─ net/protocol.ts
 │  ├─ movement.ts
 │  └─ world/arena.ts
+├─ scripts/                # Build-time tools (demo asset + manifest generator)
 ├─ src/                    # Browser client
-│  ├─ assets/              # IndexedDB + Cache API asset manager
-│  ├─ core/                # Game loop, renderer, input, physics
+│  ├─ core/                # Game loop, renderer, input, physics, asset manager
 │  ├─ network/             # WebSocket transport and netcode
-│  ├─ ui/                  # HUD/menu helpers
+│  ├─ ui/                  # HUD, download lobby, menu helpers
 │  └─ main.ts              # Client entry point
 ├─ index.html
 ├─ package.json
@@ -60,17 +60,23 @@ strikeZone/
 
 ```text
 main.ts
-  → create Game
-  → initialize renderer / scene / camera / Rapier
-  → build local arena presentation
-  → connect NetworkClient (non-blocking)
-  → requestAnimationFrame loop
-      ├─ sample input
-      ├─ fixed-step local prediction (20 Hz)
-      ├─ send sequenced input, retain unacked commands
-      ├─ reconcile authoritative snapshots
-      ├─ interpolate remote entities (100 ms behind)
-      └─ render (display refresh)
+  → create AssetManager + DownloadLobby
+  → open lobby, fetch/validate /version.json
+  → download critical packs (streamed, SHA-256 verified)
+  → "Enter Lobby" gates the start overlay
+  → create Game in parallel
+      → initialize renderer / scene / camera / Rapier
+      → build local arena presentation
+      → connect NetworkClient (non-blocking)
+      → requestAnimationFrame loop
+          ├─ sample input
+          ├─ fixed-step local prediction (20 Hz)
+          ├─ send sequenced input, retain unacked commands
+          ├─ reconcile authoritative snapshots
+          ├─ interpolate remote entities (100 ms behind)
+          └─ render (display refresh)
+  → optional packs continue downloading in the background
+  → once a cached weapon GLB exists, Game swaps the procedural view-model
 ```
 
 ### 4.2 Module boundaries
@@ -83,7 +89,10 @@ main.ts
   `Game`; movement constants live in `shared/movement.ts`.
 - **`network/NetworkClient.ts`** — transport lifecycle, latency stats, reconnect policy, sequenced
   input send, and gameplay message callbacks.
-- **`assets/AssetManager.ts`** — manifest sync, IndexedDB metadata, Cache API binaries, progress.
+- **`core/AssetManager.ts`** — manifest sync, IndexedDB metadata, Cache API binaries, SHA-256
+  verification, streamed progress, pruning, and cached GLTF parsing.
+- **`ui/DownloadLobby.ts`** — manifests the pack list, drives critical/optional downloads, shows
+  per-pack progress, and gates entry on required packs.
 - **`ui/`** — HUD updates and menu overlays. UI never owns game simulation.
 
 Rendering reads simulation state. Simulation never reads meshes or DOM.
@@ -204,47 +213,84 @@ When needed:
 
 ## 7. Asset Pipeline
 
-### 7.1 Manifest contract (planned)
+### 7.1 Manifest contract
+
+The manifest is served statically at `/version.json` (source: `public/version.json`) and generated
+by `npm run assets:generate`. Schema version 1:
 
 ```json
 {
   "schemaVersion": 1,
-  "buildId": "2026-12-06.1",
+  "buildId": "2026-12-06.phase3",
+  "generatedAt": "2026-12-06T04:42:50.419Z",
   "assets": [
     {
-      "key": "arena.desert",
-      "url": "/assets/arena-desert.glb",
-      "hash": "sha256:…",
-      "bytes": 1843200,
+      "key": "arena.urban.v1",
+      "name": "Urban Arena Pack",
+      "description": "Graybox map kit, collision props, and spawn beacons.",
+      "kind": "map",
       "priority": "critical",
-      "variant": "high"
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/arena_urban_v1.glb",
+      "bytes": 7620,
+      "hash": "db15946a995c0592beca9f1555c5028f1e7f03ade523653bf274178050440ce6"
     }
   ]
 }
 ```
 
+`AssetManager.init()` validates the schema version, unique keys, known `kind`
+(`map`/`weapon`/`audio`/`texture`/`other`), known `priority` (`critical`/`optional`), a 64-hex
+SHA-256 `hash`, and a non-negative `bytes` value before use. Invalid manifests fail the lobby with a
+retry path.
+
+The checked-in assets are small, valid demo GLBs/WAVs generated reproducibly by
+`scripts/generate-demo-assets.mjs`; production art can replace the files without changing the
+manifest contract.
+
 ### 7.2 Storage split
 
-- **IndexedDB (`strikezone-assets` / `records`)** — manifest copy, asset keys, hashes, byte
-  sizes, download status, last-used timestamps.
-- **Cache API (`strikezone-v1`)** — actual compressed responses. Cache keys are manifest URLs,
-  invalidated by build ID/hash.
+- **IndexedDB (`strikezone-assets`)** — `records` holds one row per asset (key, version, hash,
+  byte size, cache key, kind, `updatedAt`, `lastUsedAt`); `meta` holds the last manifest. It is the
+  version source of truth.
+- **Cache API (`strikezone-assets-v1`)** — actual compressed responses under synthetic keys
+  `/__strikezone-assets/<key>@<hash-prefix>`. Keys are content-addressed by hash prefix, so a new
+  build or asset version cannot serve stale bytes.
+- **Memory fallback** — if IndexedDB or Cache API is unavailable (private mode, quota), records and
+  blobs live in `Map`s for the session and the game still runs.
+
+`isCached()` requires both a matching IndexedDB record (hash + version + cache key) and a Cache API
+entry, so a partially-written download is never treated as ready.
 
 ### 7.3 Download behavior
 
-1. Fetch manifest with cache-busting.
-2. Compare hashes against IndexedDB records.
-3. Mark critical assets required for the first match; fetch in parallel with concurrency limits.
-4. Prefetch non-critical variants in the background when the browser is idle.
-5. Verify hashes before marking ready.
-6. Evict least-recently-used optional assets under storage pressure.
-7. Fall back to network if storage is unavailable (private browsing, quota errors).
+1. `DownloadLobby.start()` fetches `/version.json` with `cache: "no-store"` and a 12 s timeout.
+2. The lobby renders every pack, probes `isCached()`, and shows cached packs immediately.
+3. Critical packs download before entry, with bounded concurrency (2) and up to 2 retries.
+4. Each response is read through `ReadableStream`, so the progress bar tracks real byte counts;
+   progress events are throttled to ~80 ms for rendering.
+5. The full SHA-256 is computed with Web Crypto and compared to the manifest before caching;
+   mismatches are rejected as `AssetIntegrityError` and never stored.
+6. Optional packs download automatically ~600 ms after entering the lobby (also available via a
+   manual button) and update the same progress UI in the background.
+7. On every manifest load, stale records/cache entries (unknown key or changed hash/version) are
+   pruned in the background.
+
+### 7.4 Cached GLTFLoader integration
+
+`Game` asks `AssetManager.loadGLTF(key)` for the critical weapon pack. The manager resolves the
+cached `Blob` from Cache API (or memory) and calls `GLTFLoader.parseAsync(arrayBuffer, basePath)`
+directly, so no network request occurs on match load. The procedural view-model is replaced only
+after a successful parse; otherwise the game keeps the fallback weapon. `Game.refreshCachedAssets()`
+is called when the lobby finishes critical downloads, and again safe on reload because the cache is
+checked first.
 
 ## 8. Performance Budgets
 
 | Metric | Budget |
 |---|---|
-| Client JS (gzip) | < 800 KB initial (Phase 0 measured: ~190 KB) |
+| Client JS (gzip) | < 800 KB initial (Phase 3 measured: ~223 KB) |
 | Critical arena assets | < 5 MB |
 | Physics WASM (gzip) | ~1.2 MB, cached independently |
 | Draw calls | < 200 |
@@ -262,8 +308,10 @@ When needed:
 
 ## 10. Testing Strategy
 
-- **Unit:** movement math, snapshot encoding/decoding, asset manifest diffing.
+- **Unit:** movement math, snapshot encoding/decoding, asset manifest validation, hash/version matching.
 - **Integration:** WS handshake, reconnect, room join/leave, sequenced input ack, snapshot fan-out.
+- **Asset browser test:** download critical packs, confirm IndexedDB records + Cache API keys,
+  verify cached GLB magic/parse, enter the lobby, reload, and confirm cache hits with no console errors.
 - **Headless simulation:** deterministic replay of input sequences.
 - **Browser smoke:** Playwright loads the client, checks WebGL canvas, no console errors.
 - **Manual playtests:** two clients in the same room verify remote interpolation, then 4v4 on LAN
@@ -275,4 +323,5 @@ When needed:
 - Character controller: kinematic capsule vs. dynamic rigid body in Rapier.
 - Build pipeline for KTX2/Draco and whether to run it locally or in CI.
 - Asset signing/CDN strategy for public deployment.
-- Whether to keep a single package or split `server` into its own workspace before Phase 3.
+- Whether to keep a single package or later split `server` into its own workspace.
+- LRU eviction policy and `navigator.storage.estimate()` surfacing under quota pressure.

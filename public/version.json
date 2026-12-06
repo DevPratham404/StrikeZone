@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "buildId": "2026-12-06.phase3",
+  "generatedAt": "2026-12-06T04:42:50.419Z",
+  "assets": [
+    {
+      "key": "arena.urban.v1",
+      "name": "Urban Arena Pack",
+      "description": "Graybox map kit, collision props, and spawn beacons.",
+      "kind": "map",
+      "priority": "critical",
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/arena_urban_v1.glb",
+      "bytes": 7620,
+      "hash": "db15946a995c0592beca9f1555c5028f1e7f03ade523653bf274178050440ce6"
+    },
+    {
+      "key": "weapon.rifle.v1",
+      "name": "AR-20 Rifle",
+      "description": "First-person assault rifle model and view-model rig.",
+      "kind": "weapon",
+      "priority": "critical",
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/weapon_rifle_v1.glb",
+      "bytes": 8560,
+      "hash": "13edf6334dd5892e89716af45f3184e389e35ddb00474e3f59261a58881f66c4"
+    },
+    {
+      "key": "audio.combat.v1",
+      "name": "Combat Audio Pack",
+      "description": "Weapon body, impacts, and arena ambience samples.",
+      "kind": "audio",
+      "priority": "optional",
+      "version": "1.0.0",
+      "mimeType": "audio/wav",
+      "url": "/assets/audio/combat_v1.wav",
+      "bytes": 39734,
+      "hash": "4fa44136ab4f7de162c426d5301de0fb6a88af581a4e17a3566222d317eb1cdf"
+    },
+    {
+      "key": "audio.ui.v1",
+      "name": "UI Audio Pack",
+      "description": "Menu clicks, deploy cues, and countdown stingers.",
+      "kind": "audio",
+      "priority": "optional",
+      "version": "1.0.0",
+      "mimeType": "audio/wav",
+      "url": "/assets/audio/ui_v1.wav",
+      "bytes": 9746,
+      "hash": "812d7d73a42eaee1881debdf017d7b3f117b695bc5ac3b6d3c3dd42be6b62c2a"
+    }
+  ]
+}

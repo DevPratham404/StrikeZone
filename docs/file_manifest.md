@@ -20,8 +20,17 @@ strikeZone/
 │  └─ tasks.md
 ├─ public/
 │  ├─ favicon.svg
+│  ├─ version.json
 │  └─ assets/
-│     └─ README.md
+│     ├─ README.md
+│     ├─ audio/
+│     │  ├─ combat_v1.wav
+│     │  └─ ui_v1.wav
+│     └─ models/
+│        ├─ arena_urban_v1.glb
+│        └─ weapon_rifle_v1.glb
+├─ scripts/
+│  └─ generate-demo-assets.mjs
 ├─ server/
 │  └─ src/
 │     └─ index.ts
@@ -39,6 +48,7 @@ strikeZone/
 │  ├─ network/
 │  │  └─ NetworkClient.ts
 │  ├─ ui/
+│  │  ├─ DownloadLobby.ts
 │  │  └─ Hud.ts
 │  ├─ main.ts
 │  ├─ styles.css
@@ -86,7 +96,8 @@ strikeZone/
 | `core/PhysicsWorld.ts` | Active | Rapier WASM world creation, shared 20 Hz timestep, static/dynamic box helpers. |
 | `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, handshake, RTT ping, sequenced input send, snapshot/join/leave callbacks. |
 | `ui/Hud.ts` | Active | DOM overlay state, deploy/pause actions, network, player count, and debug stats. |
-| `assets/AssetManager.ts` | Planned | Versioned manifest, IndexedDB metadata, Cache API binaries, prefetch. |
+| `ui/DownloadLobby.ts` | Active | Pack manifest cards, streamed critical/optional downloads, verification and entry gating. |
+| `core/AssetManager.ts` | Active | Versioned manifest, IndexedDB metadata, Cache API binaries, SHA-256 verification, cached GLTF parsing. |
 | `game/` | Planned | Weapons, damage, match state, and gameplay-specific modules. |
 | `shared/` (client view) | Planned | Client-side helpers for shared movement constants when netcode lands. |
 
@@ -112,11 +123,19 @@ strikeZone/
 | Path | Status | Purpose |
 |---|---|---|
 | `favicon.svg` | Active | App icon / browser tab mark. |
-| `assets/README.md` | Active | Explains future direct-served assets and Phase 3 asset manager. |
-| `assets/models/` | Planned | GLB fallback models. |
+| `version.json` | Generated | Schema-v1 asset manifest with URLs, sizes, SHA-256 hashes, and priorities. |
+| `assets/README.md` | Active | Explains runtime asset layout and the Phase 3 asset manager. |
+| `assets/models/arena_urban_v1.glb` | Generated | Demo arena/map pack binary. |
+| `assets/models/weapon_rifle_v1.glb` | Generated | Demo first-person rifle view-model. |
+| `assets/audio/combat_v1.wav` | Generated | Demo combat audio pack. |
+| `assets/audio/ui_v1.wav` | Generated | Demo UI audio pack. |
 | `assets/textures/` | Planned | Compressed KTX2/WebP textures. |
-| `assets/audio/` | Planned | Music, UI, and spatial SFX. |
-| `manifests/` | Planned | Build-versioned asset manifests for the download manager. |
+
+## Scripts (`scripts/`)
+
+| Path | Status | Purpose |
+|---|---|---|
+| `generate-demo-assets.mjs` | Active | Reproducibly writes demo GLBs/WAVs and `public/version.json` (`npm run assets:generate`). |
 
 ## Build & Generated Output
 
