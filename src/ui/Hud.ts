@@ -22,6 +22,7 @@ export class Hud {
   private readonly statFps = element<HTMLElement>("stat-fps");
   private readonly statPos = element<HTMLElement>("stat-pos");
   private readonly statNet = element<HTMLElement>("stat-net");
+  private readonly statPlayers = element<HTMLElement>("stat-players");
 
   private playHandler: (() => void) | null = null;
   private ready = false;
@@ -43,8 +44,8 @@ export class Hud {
     this.deployButton.disabled = false;
     this.deployLabel.textContent = "CLICK TO DEPLOY";
     this.bootStatus.dataset.state = "ready";
-    this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // ARENA READY";
-    this.eyebrow.textContent = "FOUNDATION BUILD // PHASE 0";
+    this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // LINK READY";
+    this.eyebrow.textContent = "NETWORK BUILD // PHASE 2";
   }
 
   setPlaying(): void {
@@ -86,6 +87,10 @@ export class Hud {
   setStats(fps: number, x: number, y: number, z: number): void {
     this.statFps.textContent = String(Math.round(fps));
     this.statPos.textContent = `${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`;
+  }
+
+  setPlayerCount(count: number): void {
+    this.statPlayers.textContent = String(count);
   }
 
   setFatal(message: string): void {

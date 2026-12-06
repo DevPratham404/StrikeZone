@@ -15,7 +15,8 @@
 | 0006 | IndexedDB + Cache API for asset delivery | Accepted | 2026-12-06 |
 | 0007 | Single npm package with client/server/shared folders | Accepted | 2026-12-06 |
 | 0008 | DOM/CSS HUD instead of in-scene UI | Accepted | 2026-12-06 |
-| 0009 | Fixed 30 Hz simulation with interpolated rendering | Accepted | 2026-12-06 |
+| 0009 | Fixed 30 Hz simulation with interpolated rendering | Superseded | 2026-12-06 |
+| 0010 | 20 Hz authoritative movement with prediction and interpolation | Accepted | 2026-12-06 |
 
 ---
 
@@ -180,7 +181,7 @@ canvas. The 3D renderer handles only world-space elements such as hit markers an
 
 ## ADR-0009 — Fixed 30 Hz simulation with interpolated rendering
 
-**Status:** Accepted
+**Status:** Superseded by ADR-0010
 
 **Context:** Frame-rate-dependent physics makes movement and netcode inconsistent across devices.
 The server must simulate at a stable rate, and client rendering should remain smooth at 60–144 Hz.
@@ -194,3 +195,38 @@ slightly in the past.
 - Rendering needs interpolation buffers for smooth remote motion.
 - Fast inputs must be buffered across ticks.
 - Revisit 60 Hz simulation if playtests show 30 Hz movement feels coarse.
+
+---
+
+## ADR-0010 — 20 Hz authoritative movement with prediction and interpolation
+
+**Status:** Accepted
+
+**Context:** Phase 2 requires real multiplayer movement. The Phase 0/1 client simulated
+locally at 30 Hz and the server only sent liveness ticks. A browser FPS needs responsive local
+input, while positions must remain server-authoritative to resist cheating and keep players in
+sync. Sending snapshots at the same rate as simulation keeps the protocol simple.
+
+**Decision:** Simulate player movement at a fixed **20 Hz** on both the Rapier-backed server and
+the predicting client (`1 / 20` second timestep). The client sends one sequenced input command per
+tick containing WASD axes, sprint/jump flags, yaw, and pitch. The server maintains a per-player
+input queue, simulates each command with the same movement constants and shared arena colliders,
+and broadcasts a JSON snapshot every tick containing every player's position, velocity, look
+angles, grounded state, and last processed input sequence.
+
+The client applies each input immediately for prediction, retains unacknowledged inputs, and
+compares its predicted position with the authoritative snapshot. When the error exceeds 0.25 m it
+resets to the server state and replays the pending inputs; a short-lived visual offset smooths the
+correction. Remote players are rendered 100 ms in the past using buffered snapshots and interpolated
+positions/yaw.
+
+**Consequences:**
+- One shared tick rate and one shared movement/arena definition avoid client/server drift.
+- 20 Hz reduces server CPU and snapshot bandwidth versus 30 or 60 Hz while remaining playable for
+  a movement-focused MVP; 50 ms input granularity is acceptable for this phase.
+- Prediction and reconciliation add complexity: unacked input buffering, replay, correction
+  smoothing, and interpolation history.
+- JSON snapshots are intentionally simple and observable; binary encoding can replace them without
+  changing the prediction model.
+- The server is authoritative for position, velocity, grounding, and respawns, but not yet for
+  combat (Phase 4).

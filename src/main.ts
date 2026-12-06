@@ -14,7 +14,7 @@ let game: Game | null = null;
 
 async function bootstrap(): Promise<void> {
   try {
-    game = new Game(hud);
+    game = new Game(hud, network);
     await game.start();
   } catch (error) {
     console.error("[strikezone] Startup failed", error);

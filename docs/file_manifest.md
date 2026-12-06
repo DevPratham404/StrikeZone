@@ -26,8 +26,11 @@ strikeZone/
 │  └─ src/
 │     └─ index.ts
 ├─ shared/
-│  └─ net/
-│     └─ protocol.ts
+│  ├─ net/
+│  │  └─ protocol.ts
+│  ├─ world/
+│  │  └─ arena.ts
+│  └─ movement.ts
 ├─ src/
 │  ├─ core/
 │  │  ├─ Game.ts
@@ -78,11 +81,11 @@ strikeZone/
 | `main.ts` | Active | Bootstraps HUD, network client, and game; handles fatal startup errors. |
 | `styles.css` | Active | Menu, HUD, topology grid, deployment overlay, and responsive styles. |
 | `vite-env.d.ts` | Active | Vite client type reference. |
-| `core/Game.ts` | Active | Renderer, scene, loop, arena, player controller, weapon shell, HUD stats. |
+| `core/Game.ts` | Active | Renderer, scene, loop, arena, prediction/reconciliation, remote interpolation, HUD stats. |
 | `core/InputController.ts` | Active | Pointer Lock, mouse look, keyboard state, jump buffering. |
-| `core/PhysicsWorld.ts` | Active | Rapier WASM world creation, static/dynamic box helpers, fixed stepping. |
-| `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, protocol handshake, RTT ping, status callbacks. |
-| `ui/Hud.ts` | Active | DOM overlay state, deploy/pause actions, network and debug stats. |
+| `core/PhysicsWorld.ts` | Active | Rapier WASM world creation, shared 20 Hz timestep, static/dynamic box helpers. |
+| `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, handshake, RTT ping, sequenced input send, snapshot/join/leave callbacks. |
+| `ui/Hud.ts` | Active | DOM overlay state, deploy/pause actions, network, player count, and debug stats. |
 | `assets/AssetManager.ts` | Planned | Versioned manifest, IndexedDB metadata, Cache API binaries, prefetch. |
 | `game/` | Planned | Weapons, damage, match state, and gameplay-specific modules. |
 | `shared/` (client view) | Planned | Client-side helpers for shared movement constants when netcode lands. |
@@ -91,16 +94,17 @@ strikeZone/
 
 | Path | Status | Purpose |
 |---|---|---|
-| `src/index.ts` | Active | HTTP `/health`, WebSocket `/ws`, welcome/heartbeat/ping handling, graceful shutdown. |
-| `src/rooms/` | Planned | Match room lifecycle, player sessions, authoritative simulation. |
-| `src/net/` | Planned | Snapshot encoding, lag compensation, validation, rate limits. |
+| `src/index.ts` | Active | HTTP `/health`, WebSocket `/ws`, 20 Hz authoritative Rapier loop, input queue, snapshots, join/leave, graceful shutdown. |
+| `src/rooms/` | Planned | Match/room lifecycle and team assignment. |
+| `src/net/` | Planned | Binary snapshot encoding, lag compensation, rate limits. |
 
 ## Shared (`shared/`)
 
 | Path | Status | Purpose |
 |---|---|---|
-| `net/protocol.ts` | Active | Protocol version, tick rate, client/server message types, message guard. |
-| `movement.ts` | Planned | Movement constants shared by client prediction and server validation. |
+| `net/protocol.ts` | Active | Protocol v2, 20 Hz tick rate, hello/input/snapshot/join/leave types, message validation. |
+| `movement.ts` | Active | Shared movement constants, wish-direction math, tick/interpolation tuning. |
+| `world/arena.ts` | Active | Canonical spawn points, static collider boxes, and dynamic crate layout. |
 | `math.ts` | Planned | Fixed-point/vector helpers for deterministic netcode where needed. |
 
 ## Static Assets (`public/`)
@@ -125,6 +129,8 @@ strikeZone/
 ## Key Import Rules
 
 - `shared/` must stay free of DOM and Node-only APIs.
+- `shared/world/arena.ts` is the single source of truth for collision layout; the client builds
+  visuals and both sides build colliders from it.
 - `src/` must not import from `server/`.
 - `server/` must not import from `src/`.
 - Runtime assets are referenced by URL keys, not imported as giant JS modules.

@@ -3,20 +3,69 @@ import RAPIER from "@dimforge/rapier3d";
 import { InputController } from "./InputController";
 import { PhysicsWorld } from "./PhysicsWorld";
 import type { Hud } from "../ui/Hud";
+import type { NetworkClient, WelcomeInfo } from "../network/NetworkClient";
+import type {
+  InputCommand,
+  PlayerStateSnapshot,
+  SnapshotMessage,
+} from "../../shared/net/protocol";
+import {
+  EYE_HEIGHT,
+  FIXED_DT,
+  GRAVITY,
+  GROUND_STICK_VELOCITY,
+  INTERPOLATION_DELAY_MS,
+  JUMP_SPEED,
+  KILL_PLANE_Y,
+  MAX_PENDING_INPUTS,
+  MAX_PITCH,
+  PLAYER_HALF_HEIGHT,
+  PLAYER_RADIUS,
+  RECONCILE_SMOOTHING,
+  RECONCILE_THRESHOLD,
+  SPRINT_SPEED,
+  WALK_SPEED,
+  clamp,
+  computeWishDirection,
+  lerpAngle,
+  normalizeYaw,
+} from "../../shared/movement";
+import {
+  ARENA_CRATES,
+  ARENA_FLOOR,
+  ARENA_HALF_EXTENT,
+  ARENA_STATIC_BOXES,
+  RESPAWN_POSITION,
+  type CrateSpec,
+} from "../../shared/world/arena";
 
-const FIXED_STEP = 1 / 30;
-const GRAVITY = 22;
-const WALK_SPEED = 6;
-const SPRINT_SPEED = 8.6;
-const JUMP_SPEED = 7.4;
-const EYE_HEIGHT = 0.68;
-const PLAYER_RADIUS = 0.35;
-const PLAYER_HALF_HEIGHT = 0.55;
-const RESPAWN_POSITION = new THREE.Vector3(0, 0.98, 15);
+const FIXED_STEP = FIXED_DT;
+const CAMERA_FOLLOW_RATE = 32;
 
 interface DynamicProp {
   mesh: THREE.Mesh;
   body: RAPIER.RigidBody;
+}
+
+interface RemoteState {
+  at: number;
+  position: THREE.Vector3;
+  yaw: number;
+}
+
+interface RemotePlayer {
+  id: string;
+  group: THREE.Group;
+  states: RemoteState[];
+  lastPosition: THREE.Vector3;
+}
+
+function colorForId(id: string): number {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) >>> 0;
+  }
+  return new THREE.Color().setHSL((hash % 360) / 360, 0.62, 0.56).getHex();
 }
 
 export class Game {
@@ -27,6 +76,9 @@ export class Game {
   private readonly dynamicProps: DynamicProp[] = [];
   private readonly weapon: THREE.Group;
   private readonly weaponBase = new THREE.Vector3(0.32, -0.36, -0.74);
+  private readonly cameraTarget = new THREE.Vector3();
+  private readonly correctionOffset = new THREE.Vector3();
+  private readonly remotePlayers = new Map<string, RemotePlayer>();
 
   private physics: PhysicsWorld | null = null;
   private playerBody: RAPIER.RigidBody | null = null;
@@ -45,8 +97,19 @@ export class Game {
   private grounded = false;
   private ready = false;
   private disposed = false;
+  private cameraInitialized = false;
 
-  constructor(private readonly hud: Hud) {
+  private localPlayerId: string | null = null;
+  private pendingSpawn: PlayerStateSnapshot | null = null;
+  private pendingInputs: InputCommand[] = [];
+  private inputSeq = 0;
+  private clientTick = 0;
+  private reportedPlayerCount = -1;
+
+  constructor(
+    private readonly hud: Hud,
+    private readonly network: NetworkClient,
+  ) {
     const canvas = document.getElementById("game-canvas");
     if (!(canvas instanceof HTMLCanvasElement)) {
       throw new Error("Game canvas is missing.");
@@ -71,7 +134,7 @@ export class Game {
       0.05,
       220,
     );
-    this.camera.position.copy(RESPAWN_POSITION);
+    this.camera.position.set(RESPAWN_POSITION.x, RESPAWN_POSITION.y + EYE_HEIGHT, RESPAWN_POSITION.z);
     this.camera.rotation.order = "YXZ";
     this.scene.add(this.camera);
 
@@ -91,6 +154,17 @@ export class Game {
 
     this.hud.onPlayRequest(() => this.input.requestPointerLock());
     window.addEventListener("resize", this.handleResize);
+
+    this.network.setGameplayHandlers({
+      onWelcome: (info) => this.handleWelcome(info),
+      onSnapshot: (snapshot) => this.handleSnapshot(snapshot),
+      onPlayerJoined: (player) => {
+        if (player.id !== this.localPlayerId) {
+          this.upsertRemote(player, performance.now());
+        }
+      },
+      onPlayerLeft: (playerId) => this.removeRemote(playerId),
+    });
   }
 
   async start(): Promise<void> {
@@ -99,6 +173,15 @@ export class Game {
     this.createPlayer();
     this.ready = true;
     this.hud.setReady();
+
+    const networkId = this.network.playerId;
+    if (networkId) {
+      this.localPlayerId = networkId;
+      if (this.pendingSpawn) {
+        this.teleportLocalPlayer(this.pendingSpawn.position);
+        this.pendingSpawn = null;
+      }
+    }
 
     this.lastFrameMs = performance.now();
     this.frameHandle = requestAnimationFrame(this.animate);
@@ -112,9 +195,314 @@ export class Game {
     cancelAnimationFrame(this.frameHandle);
     window.removeEventListener("resize", this.handleResize);
     this.input.dispose();
+
+    for (const remote of this.remotePlayers.values()) {
+      this.scene.remove(remote.group);
+      this.disposeGroup(remote.group);
+    }
+    this.remotePlayers.clear();
+
     this.physics?.dispose();
     this.renderer.dispose();
   }
+
+  // ---------------------------------------------------------------------------
+  // Networking
+  // ---------------------------------------------------------------------------
+
+  private handleWelcome(info: WelcomeInfo): void {
+    this.localPlayerId = info.playerId;
+    this.pendingInputs.length = 0;
+    this.inputSeq = 0;
+    this.clientTick = 0;
+    this.correctionOffset.set(0, 0, 0);
+
+    const present = new Set(info.players.map((player) => player.id));
+    for (const id of [...this.remotePlayers.keys()]) {
+      if (!present.has(id)) {
+        this.removeRemote(id);
+      }
+    }
+
+    const now = performance.now();
+    for (const player of info.players) {
+      if (player.id !== this.localPlayerId) {
+        this.upsertRemote(player, now);
+      }
+    }
+
+    const self = info.players.find((player) => player.id === info.playerId);
+    if (self) {
+      this.pendingSpawn = self;
+      if (this.playerBody) {
+        this.teleportLocalPlayer(self.position);
+        this.pendingSpawn = null;
+      }
+    }
+
+    this.updatePlayerCount();
+  }
+
+  private handleSnapshot(snapshot: SnapshotMessage): void {
+    if (!this.localPlayerId) {
+      this.localPlayerId = this.network.playerId;
+    }
+
+    const now = performance.now();
+    const present = new Set<string>();
+
+    for (const player of snapshot.players) {
+      present.add(player.id);
+      if (player.id === this.localPlayerId) {
+        this.reconcile(player);
+      } else {
+        this.upsertRemote(player, now);
+      }
+    }
+
+    for (const id of [...this.remotePlayers.keys()]) {
+      if (!present.has(id)) {
+        this.removeRemote(id);
+      }
+    }
+
+    this.updatePlayerCount();
+  }
+
+  private updatePlayerCount(): void {
+    const count = this.remotePlayers.size + 1;
+    if (count !== this.reportedPlayerCount) {
+      this.reportedPlayerCount = count;
+      this.hud.setPlayerCount(count);
+    }
+  }
+
+  private reconcile(server: PlayerStateSnapshot): void {
+    if (!this.playerBody) {
+      return;
+    }
+
+    // Discard inputs the server has already applied.
+    while (
+      this.pendingInputs.length > 0 &&
+      this.pendingInputs[0].seq <= server.lastProcessedSeq
+    ) {
+      this.pendingInputs.shift();
+    }
+
+    const current = this.playerBody.translation();
+    const errorX = current.x - server.position.x;
+    const errorY = current.y - server.position.y;
+    const errorZ = current.z - server.position.z;
+    const error = Math.hypot(errorX, errorY, errorZ);
+
+    if (error <= RECONCILE_THRESHOLD) {
+      return;
+    }
+
+    const before = new THREE.Vector3(current.x, current.y, current.z);
+    this.playerBody.setTranslation(
+      { x: server.position.x, y: server.position.y, z: server.position.z },
+      true,
+    );
+    this.verticalVelocity = server.velocity.y;
+    this.grounded = server.grounded;
+
+    // Replay unacknowledged commands from the authoritative state.
+    for (const input of this.pendingInputs) {
+      this.simulateMovement(input, "direct");
+    }
+
+    const after = this.playerBody.translation();
+    this.correctionOffset.x += before.x - after.x;
+    this.correctionOffset.y += before.y - after.y;
+    this.correctionOffset.z += before.z - after.z;
+
+    if (this.correctionOffset.length() > 2) {
+      this.correctionOffset.setLength(2);
+    }
+  }
+
+  private upsertRemote(state: PlayerStateSnapshot, now: number): void {
+    let remote = this.remotePlayers.get(state.id);
+
+    if (!remote) {
+      const group = this.createRemoteMesh(state);
+      group.position.set(state.position.x, state.position.y, state.position.z);
+      group.rotation.y = state.yaw;
+      this.scene.add(group);
+      remote = {
+        id: state.id,
+        group,
+        states: [
+          {
+            at: now - INTERPOLATION_DELAY_MS,
+            position: new THREE.Vector3(state.position.x, state.position.y, state.position.z),
+            yaw: state.yaw,
+          },
+        ],
+        lastPosition: new THREE.Vector3(state.position.x, state.position.y, state.position.z),
+      };
+      this.remotePlayers.set(state.id, remote);
+      this.updatePlayerCount();
+    }
+
+    const position = new THREE.Vector3(state.position.x, state.position.y, state.position.z);
+
+    // A large jump means respawn/teleport: drop stale interpolation history.
+    if (remote.lastPosition.distanceToSquared(position) > 64) {
+      remote.states.length = 0;
+    }
+
+    const last = remote.states[remote.states.length - 1];
+    const at = last ? Math.max(now, last.at + 1) : now;
+    remote.states.push({ at, position, yaw: state.yaw });
+    remote.lastPosition.copy(position);
+
+    // Keep a bounded history; interpolation only needs a short window.
+    const cutoff = now - 2000;
+    while (remote.states.length > 2 && remote.states[0].at < cutoff) {
+      remote.states.shift();
+    }
+  }
+
+  private removeRemote(playerId: string): void {
+    const remote = this.remotePlayers.get(playerId);
+    if (!remote) {
+      return;
+    }
+    this.remotePlayers.delete(playerId);
+    this.scene.remove(remote.group);
+    this.disposeGroup(remote.group);
+    this.updatePlayerCount();
+  }
+
+  private createRemoteMesh(state: PlayerStateSnapshot): THREE.Group {
+    const group = new THREE.Group();
+    const color = colorForId(state.id);
+
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+      color,
+      roughness: 0.58,
+      metalness: 0.22,
+      emissive: color,
+      emissiveIntensity: 0.12,
+    });
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(PLAYER_RADIUS, PLAYER_HALF_HEIGHT * 2, 6, 14),
+      bodyMaterial,
+    );
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.25, 16, 12),
+      new THREE.MeshStandardMaterial({
+        color: 0xd7e2ee,
+        roughness: 0.72,
+        metalness: 0.06,
+      }),
+    );
+    head.position.y = PLAYER_HALF_HEIGHT + PLAYER_RADIUS + 0.18;
+    head.castShadow = true;
+    group.add(head);
+
+    const visor = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.1, 0.07),
+      new THREE.MeshStandardMaterial({
+        color: 0xff6b2c,
+        emissive: 0xff3d00,
+        emissiveIntensity: 1.6,
+        toneMapped: false,
+      }),
+    );
+    visor.position.set(0, head.position.y, -0.22);
+    group.add(visor);
+
+    const blaster = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.12, 0.48),
+      new THREE.MeshStandardMaterial({ color: 0x2a3542, roughness: 0.4, metalness: 0.5 }),
+    );
+    blaster.position.set(0.24, 0.22, -0.38);
+    blaster.castShadow = true;
+    group.add(blaster);
+
+    group.add(this.createNameplate(state.displayName));
+    return group;
+  }
+
+  private createNameplate(name: string): THREE.Sprite {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 80;
+    const context = canvas.getContext("2d");
+    if (context) {
+      context.fillStyle = "rgba(7, 11, 16, 0.72)";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.strokeStyle = "rgba(255, 107, 44, 0.85)";
+      context.lineWidth = 4;
+      context.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+      context.font = "600 34px system-ui, -apple-system, sans-serif";
+      context.fillStyle = "#e8f2fb";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(name, canvas.width / 2, canvas.height / 2 + 2);
+    }
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }),
+    );
+    sprite.scale.set(2.5, 0.62, 1);
+    sprite.position.y = PLAYER_HALF_HEIGHT + PLAYER_RADIUS + 0.85;
+    return sprite;
+  }
+
+  private disposeGroup(group: THREE.Object3D): void {
+    group.traverse((child) => {
+      if (child instanceof THREE.Mesh || child instanceof THREE.Sprite) {
+        child.geometry?.dispose();
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        for (const material of materials) {
+          if (material instanceof THREE.SpriteMaterial) {
+            material.map?.dispose();
+          }
+          material.dispose();
+        }
+      }
+    });
+  }
+
+  private updateRemotePlayers(now: number): void {
+    const renderTime = now - INTERPOLATION_DELAY_MS;
+
+    for (const remote of this.remotePlayers.values()) {
+      const states = remote.states;
+      while (states.length >= 2 && states[1].at <= renderTime) {
+        states.shift();
+      }
+
+      const from = states[0];
+      if (!from) {
+        continue;
+      }
+      const to = states[1];
+
+      let alpha = 0;
+      if (to && to.at > from.at) {
+        alpha = clamp((renderTime - from.at) / (to.at - from.at), 0, 1);
+      }
+
+      remote.group.position.lerpVectors(from.position, to ? to.position : from.position, alpha);
+      remote.group.rotation.y = lerpAngle(from.yaw, to ? to.yaw : from.yaw, alpha);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Arena + player
+  // ---------------------------------------------------------------------------
 
   private buildArena(): void {
     if (!this.physics) {
@@ -126,13 +514,15 @@ export class Game {
       roughness: 0.92,
       metalness: 0.08,
     });
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(80, 0.5, 80), floorMaterial);
-    floor.position.set(0, -0.25, 0);
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(ARENA_FLOOR.width, ARENA_FLOOR.height, ARENA_FLOOR.depth),
+      floorMaterial,
+    );
+    floor.position.set(ARENA_FLOOR.x, ARENA_FLOOR.y, ARENA_FLOOR.z);
     floor.receiveShadow = true;
     this.scene.add(floor);
-    this.physics.addStaticBox(80, 0.5, 80, 0, -0.25, 0);
 
-    const grid = new THREE.GridHelper(80, 80, 0x5b7186, 0x2b3947);
+    const grid = new THREE.GridHelper(ARENA_HALF_EXTENT * 2, 80, 0x5b7186, 0x2b3947);
     grid.position.y = 0.006;
     const gridMaterials = Array.isArray(grid.material) ? grid.material : [grid.material];
     for (const material of gridMaterials) {
@@ -200,15 +590,14 @@ export class Game {
     this.addPillar(-27, 28, wallMaterial);
     this.addPillar(27, 28, wallMaterial);
 
-    this.addDynamicCrate(-5, -6, 1.7);
-    this.addDynamicCrate(5, -9, 1.7);
-    this.addDynamicCrate(-12, 1, 1.5);
-    this.addDynamicCrate(12, 2, 1.5);
-    this.addDynamicCrate(1, -13, 1.6);
-    this.addDynamicCrate(-18, -13, 1.4);
-    this.addDynamicCrate(18, -14, 1.4);
-    this.addDynamicCrate(7, 20, 1.5);
-    this.addDynamicCrate(-7, 23, 1.3);
+    // Client prediction uses the exact same collider layout as the server.
+    for (const box of ARENA_STATIC_BOXES) {
+      this.physics.addStaticBox(box.width, box.height, box.depth, box.x, box.y, box.z);
+    }
+
+    for (const crate of ARENA_CRATES) {
+      this.addDynamicCrate(crate);
+    }
 
     const spawnRing = new THREE.Mesh(
       new THREE.RingGeometry(2.1, 2.25, 64),
@@ -277,15 +666,11 @@ export class Game {
     depth: number,
     material: THREE.Material,
   ): void {
-    if (!this.physics) {
-      return;
-    }
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
     mesh.position.set(x, height / 2, z);
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     this.scene.add(mesh);
-    this.physics.addStaticBox(width, height, depth, x, height / 2, z);
   }
 
   private addCover(
@@ -296,15 +681,11 @@ export class Game {
     height: number,
     material: THREE.Material,
   ): void {
-    if (!this.physics) {
-      return;
-    }
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
     mesh.position.set(x, height / 2, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
-    this.physics.addStaticBox(width, height, depth, x, height / 2, z);
 
     const top = new THREE.Mesh(
       new THREE.BoxGeometry(width + 0.04, 0.06, depth + 0.04),
@@ -320,9 +701,6 @@ export class Game {
   }
 
   private addPillar(x: number, z: number, material: THREE.Material): void {
-    if (!this.physics) {
-      return;
-    }
     const width = 1.7;
     const height = 7;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, width), material);
@@ -330,15 +708,14 @@ export class Game {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
-    this.physics.addStaticBox(width, height, width, x, height / 2, z);
   }
 
-  private addDynamicCrate(x: number, z: number, size: number): void {
+  private addDynamicCrate(crate: CrateSpec): void {
     if (!this.physics) {
       return;
     }
 
-    const geometry = new THREE.BoxGeometry(size, size, size);
+    const geometry = new THREE.BoxGeometry(crate.size, crate.size, crate.size);
     const material = new THREE.MeshStandardMaterial({
       color: 0x344354,
       roughness: 0.68,
@@ -355,7 +732,7 @@ export class Game {
     mesh.add(edges);
     this.scene.add(mesh);
 
-    const { body } = this.physics.addDynamicBox(size, x, size / 2 + 3, z);
+    const { body } = this.physics.addDynamicBox(crate.size, crate.x, crate.y, crate.z);
     this.dynamicProps.push({ mesh, body });
   }
 
@@ -451,66 +828,84 @@ export class Game {
     const controller = this.physics.world.createCharacterController(0.02);
     controller.enableAutostep(0.45, 0.25, true);
     controller.enableSnapToGround(0.35);
-    controller.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(46));
-    controller.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(32));
+    controller.setMaxSlopeClimbAngle((46 * Math.PI) / 180);
+    controller.setMinSlopeSlideAngle((32 * Math.PI) / 180);
     controller.setApplyImpulsesToDynamicBodies(true);
     controller.setCharacterMass(76);
 
     this.playerBody = body;
     this.playerCollider = collider;
     this.characterController = controller;
-    this.updateCameraPosition();
+    this.updateCameraTarget();
+    this.camera.position.copy(this.cameraTarget);
+    this.cameraInitialized = true;
   }
 
-  private updatePlayer(dt: number): void {
-    if (!this.physics || !this.playerBody || !this.playerCollider || !this.characterController) {
+  private teleportLocalPlayer(position: { x: number; y: number; z: number }): void {
+    if (!this.playerBody) {
       return;
     }
+    this.playerBody.setTranslation({ x: position.x, y: position.y, z: position.z }, true);
+    this.verticalVelocity = 0;
+    this.grounded = false;
+    this.pendingInputs.length = 0;
+    this.correctionOffset.set(0, 0, 0);
+    this.updateCameraTarget();
+    this.camera.position.copy(this.cameraTarget);
+  }
 
-    const movementInput = this.input.getMovement();
+  private buildInput(): InputCommand {
+    const movement = this.input.getMovement();
+    const locked = this.input.isLocked;
     const jumpRequested = this.input.consumeJump();
-    let forward = movementInput.forward;
-    let right = movementInput.right;
 
-    if (!this.input.isLocked) {
-      forward = 0;
-      right = 0;
+    this.inputSeq += 1;
+    this.clientTick += 1;
+
+    return {
+      seq: this.inputSeq,
+      clientTick: this.clientTick,
+      forward: locked ? clamp(movement.forward, -1, 1) : 0,
+      right: locked ? clamp(movement.right, -1, 1) : 0,
+      sprint: locked && movement.sprint,
+      jump: locked && jumpRequested,
+      yaw: normalizeYaw(this.input.yaw),
+      pitch: clamp(this.input.pitch, -MAX_PITCH, MAX_PITCH),
+    };
+  }
+
+  private simulateMovement(input: InputCommand, commit: "kinematic" | "direct"): number {
+    if (!this.playerBody || !this.playerCollider || !this.characterController) {
+      return 0;
     }
 
-    const sin = Math.sin(this.input.yaw);
-    const cos = Math.cos(this.input.yaw);
-    const wishX = -sin * forward + cos * right;
-    const wishZ = -cos * forward - sin * right;
-    const wishLength = Math.hypot(wishX, wishZ);
-    const speed = movementInput.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const wish = computeWishDirection(input.yaw, input.forward, input.right);
+    const speed = input.sprint ? SPRINT_SPEED : WALK_SPEED;
 
     let moveX = 0;
     let moveZ = 0;
-    if (wishLength > 0.001) {
-      moveX = (wishX / wishLength) * speed * dt;
-      moveZ = (wishZ / wishLength) * speed * dt;
+    if (wish.length > 0.001) {
+      moveX = (wish.x / wish.length) * speed * FIXED_STEP;
+      moveZ = (wish.z / wish.length) * speed * FIXED_STEP;
     }
 
     if (this.grounded) {
-      this.verticalVelocity = -1.5;
-      if (this.input.isLocked && jumpRequested) {
+      this.verticalVelocity = GROUND_STICK_VELOCITY;
+      if (input.jump) {
         this.verticalVelocity = JUMP_SPEED;
         this.grounded = false;
       }
     } else {
-      this.verticalVelocity -= GRAVITY * dt;
+      this.verticalVelocity -= GRAVITY * FIXED_STEP;
     }
 
-    const desiredMovement = {
+    const desired = {
       x: moveX,
-      y: this.verticalVelocity * dt,
+      y: this.verticalVelocity * FIXED_STEP,
       z: moveZ,
     };
 
-    this.characterController.computeColliderMovement(
-      this.playerCollider,
-      desiredMovement,
-    );
+    this.characterController.computeColliderMovement(this.playerCollider, desired);
     const corrected = this.characterController.computedMovement();
     this.grounded = this.characterController.computedGrounded();
 
@@ -519,15 +914,27 @@ export class Game {
     }
 
     const current = this.playerBody.translation();
-    this.playerBody.setNextKinematicTranslation({
+    const next = {
       x: current.x + corrected.x,
       y: current.y + corrected.y,
       z: current.z + corrected.z,
-    });
+    };
 
+    if (commit === "kinematic") {
+      this.playerBody.setNextKinematicTranslation(next);
+    } else {
+      this.playerBody.setTranslation(next, true);
+    }
+
+    return wish.length;
+  }
+
+  private predict(input: InputCommand): void {
+    const wishLength = this.simulateMovement(input, "kinematic");
     const moving = wishLength > 0.001 && this.grounded;
+
     if (moving) {
-      this.weaponTime += dt * (movementInput.sprint ? 13 : 9);
+      this.weaponTime += FIXED_STEP * (input.sprint ? 13 : 9);
     }
 
     if (wishLength > 0 || !this.grounded) {
@@ -537,11 +944,7 @@ export class Game {
       this.weapon.position.y =
         this.weaponBase.y + Math.abs(Math.cos(this.weaponTime)) * 0.012 * bobAmount;
     } else {
-      this.weapon.position.lerp(this.weaponBase, Math.min(1, dt * 8));
-    }
-
-    if (current.y < -8) {
-      this.respawn();
+      this.weapon.position.lerp(this.weaponBase, Math.min(1, FIXED_STEP * 8));
     }
   }
 
@@ -559,16 +962,22 @@ export class Game {
     );
     this.verticalVelocity = 0;
     this.grounded = false;
-    this.updateCameraPosition();
+    this.pendingInputs.length = 0;
+    this.correctionOffset.set(0, 0, 0);
+    this.updateCameraTarget();
+    this.camera.position.copy(this.cameraTarget);
   }
 
-  private updateCameraPosition(): void {
+  private updateCameraTarget(): void {
     if (!this.playerBody) {
       return;
     }
     const position = this.playerBody.translation();
-    this.camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
-    this.camera.rotation.set(this.input.pitch, this.input.yaw, 0, "YXZ");
+    this.cameraTarget.set(
+      position.x + this.correctionOffset.x,
+      position.y + EYE_HEIGHT + this.correctionOffset.y,
+      position.z + this.correctionOffset.z,
+    );
   }
 
   private syncDynamicProps(): void {
@@ -580,15 +989,28 @@ export class Game {
     }
   }
 
-  private tick(dt: number): void {
+  private tick(): void {
     if (!this.physics) {
       return;
     }
 
-    this.updatePlayer(dt);
+    const input = this.buildInput();
+    this.predict(input);
+
+    this.pendingInputs.push(input);
+    if (this.pendingInputs.length > MAX_PENDING_INPUTS) {
+      this.pendingInputs.shift();
+    }
+
+    this.network.sendInput(input);
     this.physics.step();
-    this.updateCameraPosition();
     this.syncDynamicProps();
+
+    if (this.playerBody && this.playerBody.translation().y < KILL_PLANE_Y) {
+      this.respawn();
+    }
+
+    this.updateCameraTarget();
   }
 
   private animate = (now: number): void => {
@@ -609,9 +1031,21 @@ export class Game {
 
     this.accumulator = Math.min(this.accumulator + frameDelta, 0.2);
     while (this.accumulator >= FIXED_STEP) {
-      this.tick(FIXED_STEP);
+      this.tick();
       this.accumulator -= FIXED_STEP;
     }
+
+    this.updateRemotePlayers(now);
+
+    if (!this.cameraInitialized) {
+      this.camera.position.copy(this.cameraTarget);
+      this.cameraInitialized = true;
+    } else {
+      const follow = 1 - Math.exp(-frameDelta * CAMERA_FOLLOW_RATE);
+      this.camera.position.lerp(this.cameraTarget, follow);
+    }
+    this.camera.rotation.set(this.input.pitch, this.input.yaw, 0, "YXZ");
+    this.correctionOffset.multiplyScalar(Math.exp(-frameDelta * RECONCILE_SMOOTHING));
 
     if (this.fpsElapsed >= 0.5) {
       this.fps = this.fpsFrames / this.fpsElapsed;

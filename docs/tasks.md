@@ -10,7 +10,7 @@
 |---|---|---|
 | 0 | Foundation & tooling | In Progress |
 | 1 | Single-player movement sandbox | In Progress |
-| 2 | Multiplayer vertical slice | Todo |
+| 2 | Multiplayer vertical slice | In Progress |
 | 3 | Asset delivery system | Todo |
 | 4 | Core gameplay & match loop | Todo |
 | 5 | Presentation, performance & hardening | Todo |
@@ -48,13 +48,14 @@
 
 | # | Task | Status | Notes |
 |---|---|---|---|
-| 2.1 | Room manager and player join/leave | Todo | In-memory |
-| 2.2 | Sequenced input messages and server tick loop | Todo | 30 Hz |
-| 2.3 | Snapshot serialization and client interpolation | Todo | Start JSON, then binary |
-| 2.4 | Client prediction + reconciliation | Todo | Ring buffer |
-| 2.5 | Remote player rendering and nameplates | Todo | |
-| 2.6 | Reconnect and disconnect UX | Todo | |
+| 2.1 | Room manager and player join/leave | Completed | In-memory sessions, join/leave events, respawns |
+| 2.2 | Sequenced input messages and server tick loop | Completed | Fixed 20 Hz Rapier loop, validated input queue |
+| 2.3 | Snapshot serialization and client interpolation | Completed | JSON snapshots at 20 Hz, 100 ms remote interpolation |
+| 2.4 | Client prediction + reconciliation | Completed | Unacked input replay, 0.25 m correction threshold |
+| 2.5 | Remote player rendering and nameplates | In Progress | Capsule meshes, visor, nameplates; animation pending |
+| 2.6 | Reconnect and disconnect UX | In Progress | Auto reconnect + join/leave events; messaging polish pending |
 | 2.7 | Latency/loss simulation playtest | Todo | 100 ms, 1% loss |
+| 2.8 | Shared movement constants and arena colliders | Completed | `shared/movement.ts`, `shared/world/arena.ts` |
 
 ## Phase 3 — Asset Delivery System
 
@@ -100,6 +101,7 @@
 | Item | Waiting on | Owner |
 |---|---|---|
 | Character controller model | Rapier kinematic vs. dynamic spike | Engineering |
+| Binary snapshots | Phase 2 JSON baseline validated | Engineering |
 | Asset pipeline (Draco/KTX2) | Phase 3 scope | Art + Engineering |
 | Final hosting/region strategy | Phase 5 | Product |
 

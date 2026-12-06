@@ -1,14 +1,35 @@
 import {
   PROTOCOL_VERSION,
   type ClientMessage,
+  type InputCommand,
+  type InputMessage,
+  type PlayerStateSnapshot,
   type ServerMessage,
+  type SnapshotMessage,
+  type WelcomeMessage,
 } from "../../shared/net/protocol";
 
 export type NetworkStatus = "connecting" | "online" | "offline";
 
+export interface WelcomeInfo {
+  playerId: string;
+  displayName: string;
+  serverTickRate: number;
+  serverTime: number;
+  tick: number;
+  players: PlayerStateSnapshot[];
+}
+
 export interface NetworkClientOptions {
   onStatus: (status: NetworkStatus, rttMs: number | null) => void;
   onLatency?: (rttMs: number) => void;
+}
+
+export interface GameplayHandlers {
+  onWelcome?: (info: WelcomeInfo) => void;
+  onSnapshot?: (snapshot: SnapshotMessage) => void;
+  onPlayerJoined?: (player: PlayerStateSnapshot) => void;
+  onPlayerLeft?: (playerId: string) => void;
 }
 
 export class NetworkClient {
@@ -19,6 +40,9 @@ export class NetworkClient {
   private reconnectAttempts = 0;
   private rttMs: number | null = null;
   private disposed = false;
+  private localPlayerId: string | null = null;
+  private latestSnapshot: SnapshotMessage | null = null;
+  private handlers: GameplayHandlers = {};
 
   constructor(private readonly options: NetworkClientOptions) {
     const configuredUrl = import.meta.env.VITE_WS_URL as string | undefined;
@@ -28,6 +52,23 @@ export class NetworkClient {
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
       this.url = `${scheme}://${window.location.host}/ws`;
     }
+  }
+
+  get playerId(): string | null {
+    return this.localPlayerId;
+  }
+
+  get snapshot(): SnapshotMessage | null {
+    return this.latestSnapshot;
+  }
+
+  get isOnline(): boolean {
+    return this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  /** Register gameplay callbacks once the Game instance exists. */
+  setGameplayHandlers(handlers: GameplayHandlers): void {
+    this.handlers = handlers;
   }
 
   connect(): void {
@@ -43,6 +84,11 @@ export class NetworkClient {
     socket.addEventListener("message", this.handleMessage);
     socket.addEventListener("close", this.handleClose);
     socket.addEventListener("error", this.handleError);
+  }
+
+  /** Send one sequenced fixed-step command to the authoritative server. */
+  sendInput(input: InputCommand): void {
+    this.send({ type: "input", ...input });
   }
 
   dispose(): void {
@@ -80,10 +126,23 @@ export class NetworkClient {
     }
 
     switch (message.type) {
-      case "welcome":
+      case "welcome": {
+        this.localPlayerId = message.playerId;
         console.info(
           `[net] connected as ${message.playerId} (${message.serverTickRate} Hz server)`,
         );
+        this.handlers.onWelcome?.(this.toWelcomeInfo(message));
+        break;
+      }
+      case "snapshot":
+        this.latestSnapshot = message;
+        this.handlers.onSnapshot?.(message);
+        break;
+      case "playerJoined":
+        this.handlers.onPlayerJoined?.(message.player);
+        break;
+      case "playerLeft":
+        this.handlers.onPlayerLeft?.(message.playerId);
         break;
       case "pong": {
         const rtt = Math.max(0, Date.now() - message.sentAt);
@@ -95,17 +154,28 @@ export class NetworkClient {
       case "error":
         console.error(`[net] ${message.code}: ${message.message}`);
         break;
-      case "tick":
-        break;
       default:
         break;
     }
   };
 
+  private toWelcomeInfo(message: WelcomeMessage): WelcomeInfo {
+    return {
+      playerId: message.playerId,
+      displayName: message.displayName,
+      serverTickRate: message.serverTickRate,
+      serverTime: message.serverTime,
+      tick: message.tick,
+      players: message.players,
+    };
+  }
+
   private handleClose = (): void => {
     this.stopPing();
     this.socket = null;
     this.rttMs = null;
+    this.localPlayerId = null;
+    this.latestSnapshot = null;
     this.emitStatus("offline");
     this.scheduleReconnect();
   };
@@ -132,7 +202,7 @@ export class NetworkClient {
     this.send({ type: "ping", sentAt: Date.now() });
   }
 
-  private send(message: ClientMessage): void {
+  private send(message: ClientMessage | InputMessage): void {
     if (this.socket?.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
     }

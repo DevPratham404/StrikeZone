@@ -1,6 +1,6 @@
 # StrikeZone — Architecture
 
-> **Status:** Proposed for Phase 0; update this document as implementation lands.
+> **Status:** Phase 2 netcode implemented; update this document as implementation lands.
 > **Last updated:** 2026-12-06
 
 ## 1. Design Goals
@@ -38,7 +38,10 @@ strikeZone/
 ├─ docs/                  # Living project documentation
 ├─ public/assets/          # Static fallback assets served by Vite
 ├─ server/src/             # Node.js WebSocket server
-├─ shared/                 # Protocol/types shared by client and server
+├─ shared/                 # Protocol/types, movement constants, arena layout
+│  ├─ net/protocol.ts
+│  ├─ movement.ts
+│  └─ world/arena.ts
 ├─ src/                    # Browser client
 │  ├─ assets/              # IndexedDB + Cache API asset manager
 │  ├─ core/                # Game loop, renderer, input, physics
@@ -63,20 +66,23 @@ main.ts
   → connect NetworkClient (non-blocking)
   → requestAnimationFrame loop
       ├─ sample input
-      ├─ fixed-step local prediction (30 Hz)
+      ├─ fixed-step local prediction (20 Hz)
+      ├─ send sequenced input, retain unacked commands
       ├─ reconcile authoritative snapshots
-      ├─ interpolate remote entities
+      ├─ interpolate remote entities (100 ms behind)
       └─ render (display refresh)
 ```
 
 ### 4.2 Module boundaries
 
-- **`core/Game.ts`** — owns the loop, renderer, scene, camera, and high-level state.
+- **`core/Game.ts`** — owns the loop, renderer, scene, camera, prediction, reconciliation,
+  remote-player interpolation, and high-level state.
 - **`core/PhysicsWorld.ts`** — wraps Rapier initialization, fixed stepping, and collider helpers.
 - **`core/InputController.ts`** — Pointer Lock, keyboard/mouse sampling, input buffers.
-- **`core/PlayerController.ts`** — movement state machine; shared movement constants live in
-  `shared/`.
-- **`network/NetworkClient.ts`** — transport lifecycle, latency stats, reconnect policy.
+- **`core/PlayerController.ts`** — planned extraction of the movement state machine currently in
+  `Game`; movement constants live in `shared/movement.ts`.
+- **`network/NetworkClient.ts`** — transport lifecycle, latency stats, reconnect policy, sequenced
+  input send, and gameplay message callbacks.
 - **`assets/AssetManager.ts`** — manifest sync, IndexedDB metadata, Cache API binaries, progress.
 - **`ui/`** — HUD updates and menu overlays. UI never owns game simulation.
 
@@ -87,20 +93,22 @@ Rendering reads simulation state. Simulation never reads meshes or DOM.
 - Use `WebGLRenderer` for MVP reliability.
 - Keep renderer creation and post-processing behind a small factory so a `WebGPURenderer`
   implementation can be added without touching gameplay.
-- Avoid frame-rate-dependent physics: simulate at a fixed 30 Hz (match server) and render at
+- Avoid frame-rate-dependent physics: simulate at a fixed 20 Hz (match server) and render at
   display refresh with interpolation.
 - Budget: < 200 draw calls and < 1.5M triangles for the graybox MVP.
 
 ### 4.4 Physics
 
 - Rapier runs locally for prediction and environmental presentation.
-- Server is authoritative for hit registration, health, scoring, and spawns.
-- Physics step uses a fixed timestep accumulator (`1 / 30`).
+- Server is authoritative for player position, velocity, grounding, respawns, and room state.
+- Physics step uses a fixed timestep accumulator (`1 / 20`).
 - Collision groups: world, player, projectile, trigger.
-- Client and server share movement constants from `shared/`, but only the server result is
-  canonical.
+- Client and server share movement constants (`shared/movement.ts`) and arena collider specs
+  (`shared/world/arena.ts`), but only the server result is canonical.
 - The native Rapier package is excluded from Vite dependency pre-bundling so its WASM/JS bridge is
   not duplicated. Production emits `rapier_wasm3d_bg-*.wasm` as a separate cacheable asset.
+- The Node server imports Rapier through `@dimforge/rapier3d/rapier.js`; Node's native WASM module
+  support instantiates it directly (Node 22+).
 
 ## 5. Networking Model
 
@@ -113,53 +121,68 @@ Rendering reads simulation state. Simulation never reads meshes or DOM.
 
 ### 5.2 Tick model
 
-- Server simulation: **30 Hz**.
-- Snapshot broadcast: **20 Hz** (every 1.5 sim ticks) initially.
-- Client input: sent every render frame capped at 60 Hz, batched per tick.
-- Client renders remote players with up to **100 ms interpolation delay**.
+- Server simulation: **20 Hz** fixed step.
+- Snapshot broadcast: **20 Hz** (one snapshot per simulation tick).
+- Client input: one sequenced command per predicted fixed tick (20 Hz).
+- Client renders local prediction continuously and remote players roughly **100 ms** in the past.
 
 ### 5.3 Prediction and reconciliation
 
 Each input carries a monotonically increasing `seq` and client tick. The client stores unacked
-inputs and predicted states in a ring buffer.
+inputs in a bounded array. Snapshots include each player's `lastProcessedSeq`, which the receiving
+client uses to discard acknowledged inputs.
 
 ```text
-client: predict(input) → send(input) → display predicted state
-server: apply(input) → snapshot(lastAckedSeq, state)
-client: drop acked inputs → reset to snapshot → replay unacked inputs
+client: sample → predict locally → send input → display prediction
+server: queue input → simulate at 20 Hz → snapshot(state, lastProcessedSeq)
+client: drop acked inputs → compare positions → reset + replay pending inputs if error > 0.25 m
 ```
 
-- Server rejects malformed or excessively old inputs.
-- Position/velocity deltas above configured thresholds trigger correction.
-- Teleports (respawn) use an explicit reliable event, not a snapshot delta.
+- Server rejects malformed, duplicate, old, or excessively queued inputs.
+- Input axes are clamped to `[-1, 1]`; yaw is normalised; pitch is clamped.
+- Corrections above the threshold reset to the snapshot and replay unacknowledged commands.
+- A short exponential visual offset hides small corrections without delaying real movement.
+- Teleports (respawn) clear pending inputs and snap the camera.
 
-### 5.4 Lag compensation
+### 5.4 Remote entity interpolation
 
-- Server keeps ~1 second of player hitbox history.
+Snapshots are timestamped on arrival and stored per remote player. Rendering samples the buffer at
+`now - 100 ms`, interpolating position and shortest-arc yaw between the two surrounding states.
+Large position jumps (respawns) discard stale history. This trades a small, constant delay for
+jitter-free remote motion over ordered-but-variable WebSocket delivery.
+
+### 5.5 Lag compensation
+
+- Planned for Phase 4 combat, not yet implemented.
+- Server will keep ~1 second of player hitbox history.
 - On fire, the server rewinds hitboxes to the shooter's estimated render time.
 - MVP uses a capped rewind window (150 ms) to limit abuse.
 
-### 5.5 Message types (Phase 0)
+### 5.6 Message types (Phase 2)
 
 | Direction | Type | Purpose |
 |---|---|---|
-| C→S | `hello` | Protocol version and client metadata |
-| S→C | `welcome` | Player ID, room state, server tick rate |
-| S→C | `tick` | Liveness/latency probe every second |
+| C→S | `hello` | Protocol version and optional display name |
+| S→C | `welcome` | Player ID, room players, tick rate, server time |
+| C→S | `input` | Sequenced movement command (axes, sprint, jump, yaw, pitch) |
+| S→C | `snapshot` | All player states plus last processed input sequence |
+| S→C | `playerJoined` / `playerLeft` | Incremental room membership events |
 | C↔S | `ping` / `pong` | RTT estimation |
 
-Gameplay messages (`input`, `snapshot`, `fire`, `damage`, `respawn`, `score`) are added in
-Phase 2 with shared TypeScript types in `shared/net/protocol.ts`.
+All gameplay types live in `shared/net/protocol.ts`. JSON is the Phase 2 encoding; binary
+snapshots are a later optimization.
 
 ## 6. Server Architecture
 
 ### 6.1 MVP
 
 - Single Node.js process, in-memory room registry.
-- `/health` HTTP endpoint for deployment probes.
+- `/health` HTTP endpoint exposing uptime, player count, tick, and tick rate.
 - WebSocket server on a configurable port (`PORT`, default `8080`).
-- One room per match; room lifecycle owned by a `Room` class (Phase 2).
-- Server-side simulation and scoring; no database required initially.
+- One implicit room for all connected sessions; room/match lifecycle is Phase 4.
+- Rapier world with shared arena colliders and dynamic crates, stepped at 20 Hz.
+- Per-player kinematic capsule + character controller, validated input queue, and snapshot fan-out.
+- Server remains authoritative for movement and respawns; no database required initially.
 
 ### 6.2 Scale path
 
@@ -226,7 +249,7 @@ When needed:
 | Physics WASM (gzip) | ~1.2 MB, cached independently |
 | Draw calls | < 200 |
 | Frame time (mid-range desktop) | < 16.6 ms |
-| Network snapshot | < 8 KB/s per player target |
+| Network snapshot | < 8 KB/s per player target (Phase 2 JSON baseline is higher) |
 | Server CPU | 8-player room < 30% of one vCPU |
 | Memory per room | < 250 MB |
 
@@ -240,10 +263,11 @@ When needed:
 ## 10. Testing Strategy
 
 - **Unit:** movement math, snapshot encoding/decoding, asset manifest diffing.
-- **Integration:** WS handshake, reconnect, room join/leave.
+- **Integration:** WS handshake, reconnect, room join/leave, sequenced input ack, snapshot fan-out.
 - **Headless simulation:** deterministic replay of input sequences.
 - **Browser smoke:** Playwright loads the client, checks WebGL canvas, no console errors.
-- **Manual playtests:** 4v4 on LAN and simulated 100 ms latency.
+- **Manual playtests:** two clients in the same room verify remote interpolation, then 4v4 on LAN
+  and simulated 100 ms latency.
 
 ## 11. Open Questions
 

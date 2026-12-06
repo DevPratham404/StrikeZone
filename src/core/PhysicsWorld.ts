@@ -1,11 +1,12 @@
 import RAPIER from "@dimforge/rapier3d";
+import { FIXED_DT, GRAVITY } from "../../shared/movement";
 
 export class PhysicsWorld {
   private constructor(readonly world: RAPIER.World) {}
 
   static async create(): Promise<PhysicsWorld> {
-    const world = new RAPIER.World({ x: 0, y: -22, z: 0 });
-    world.timestep = 1 / 30;
+    const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
+    world.timestep = FIXED_DT;
     return new PhysicsWorld(world);
   }
 
