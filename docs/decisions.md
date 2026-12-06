@@ -328,3 +328,19 @@ appear. Older clients are rejected at `hello` rather than silently mis-parsing c
   invalid origins, respawn, K/D) and a headless browser test for the death overlay and firing path.
 - Ammo, reloads, multiple weapons, and teams remain future work; the current model is a single
   infinite-ammo rifle.
+
+---
+
+## ADR-0013 — Procedural Web Audio API & Authoritative Match State Machine
+
+**Status:** Accepted
+
+**Context:** Phase 5 requires responsive spatial audio (gunshots, impacts, footsteps, hit markers, respawns) without blocking on external audio decoding, plus structured match rounds (`WARMUP`, `ACTIVE`, `ROUND_OVER`) with a countdown timer and frag limit.
+
+**Decision:**
+- Implement `src/core/SoundManager.ts` using the Web Audio API with procedural synthesis and `PannerNode` (`HRTF`) spatialization updated from the player's camera position and orientation.
+- Implement `server/src/match/MatchManager.ts` on the authoritative server and upgrade `shared/net/protocol.ts` to v4 to broadcast `MatchStateSnapshot` (`phase`, `roundNumber`, `timeRemainingMs`, `fragLimit`, `winnerId`, `winnerName`) on `welcome` and `snapshot` messages.
+
+**Consequences:**
+- Zero-latency audio feedback on first user gesture with accurate 3D directional cues for remote gunfire and impacts.
+- Every client stays synchronized with the server's match phase, countdown timer, and end-of-round winner summary.

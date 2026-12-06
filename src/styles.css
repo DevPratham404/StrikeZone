@@ -1442,3 +1442,109 @@ kbd {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Phase 5: Match Banner & Round Over Overlay */
+.match-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(12, 16, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e6edf7;
+}
+
+.match-banner[data-phase="WARMUP"] .match-phase {
+  color: #fbbf24;
+}
+
+.match-banner[data-phase="ACTIVE"] .match-phase {
+  color: #34d399;
+}
+
+.match-banner[data-phase="ROUND_OVER"] .match-phase {
+  color: #f87171;
+}
+
+.match-round,
+.match-limit {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.match-timer {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.round-over-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  background: rgba(8, 11, 18, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.round-over-overlay[hidden] {
+  display: none;
+}
+
+.round-over-card {
+  width: min(460px, 90vw);
+  padding: 28px 32px;
+  border-radius: 14px;
+  background: rgba(17, 23, 34, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  text-align: center;
+  color: #f1f5f9;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.round-over-card h2 {
+  margin: 8px 0 18px;
+  font-size: 28px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.round-over-card h2 span {
+  color: #fbbf24;
+}
+
+.round-over-standings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+  text-align: left;
+}
+
+.round-over-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 13px;
+}
+
+.round-over-row.is-local {
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.round-over-next {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}

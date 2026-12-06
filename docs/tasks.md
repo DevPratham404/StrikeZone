@@ -87,7 +87,7 @@
 | # | Task | Status | Notes |
 |---|---|---|---|
 | 5.1 | Replace graybox with production arena art | Todo | glTF pipeline |
-| 5.2 | Audio: footsteps, gunfire, spatial cues | Todo | |
+| 5.2 | Audio: footsteps, gunfire, spatial cues | Completed | `src/core/SoundManager.ts` (Web Audio API + HRTF panning) |
 | 5.3 | Post-processing and quality presets | Todo | |
 | 5.4 | Performance profiling and budget enforcement | Todo | |
 | 5.5 | Rate limiting, input validation, origin checks | In Progress | Movement/shoot validation done; per-socket rate caps pending |
@@ -95,7 +95,7 @@
 | 5.7 | Deployment: static CDN + game server | Todo | |
 | 5.8 | Privacy, logging, and abuse policy | Todo | |
 | 5.9 | Team Deathmatch scoring and timer | Todo | 4v4 / 6v6, moved from Phase 4 |
-| 5.10 | Full match state machine | Todo | Warm-up → live → post-match, moved from Phase 4 |
+| 5.10 | Full match state machine | Completed | `server/src/match/MatchManager.ts` (`WARMUP`, `ACTIVE`, `ROUND_OVER`), protocol v4 |
 
 ---
 

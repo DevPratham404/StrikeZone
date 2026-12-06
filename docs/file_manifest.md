@@ -97,6 +97,7 @@ strikeZone/
 | `core/Game.ts` | Active | Renderer, scene, loop, arena, prediction/reconciliation, remote interpolation, combat/HUD wiring. |
 | `core/InputController.ts` | Active | Pointer Lock, mouse look, keyboard state, jump buffering. |
 | `core/PhysicsWorld.ts` | Active | Rapier WASM world creation, shared 20 Hz timestep, static/dynamic box helpers. |
+| `core/SoundManager.ts` | Active | Procedural Web Audio API sound effects and 3D HRTF spatial panning. |
 | `core/WeaponSystem.ts` | Active | First-person hitscan cadence, recoil, muzzle flash/light, local and remote tracers, shoot send. |
 | `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, handshake, RTT ping, input/shoot send, snapshot and combat callbacks. |
 | `ui/Hud.ts` | Active | Overlay/deploy state, network/stats, health bar, K/D, scoreboard, kill feed, hit markers, death overlay. |
@@ -110,6 +111,7 @@ strikeZone/
 | Path | Status | Purpose |
 |---|---|---|
 | `src/index.ts` | Active | HTTP `/health`, WebSocket `/ws`, 20 Hz Rapier loop, input queue, authoritative combat, lag compensation, respawns, scores, shutdown. |
+| `src/match/MatchManager.ts` | Active | Match state machine (`WARMUP`, `ACTIVE`, `ROUND_OVER`), round timer, frag limit, winner detection. |
 | `src/rooms/` | Planned | Match/room lifecycle and team assignment. |
 | `src/net/` | Planned | Binary snapshot encoding and per-socket rate limits. |
 

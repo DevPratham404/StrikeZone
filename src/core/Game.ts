@@ -2,6 +2,7 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d";
 import { InputController } from "./InputController";
 import { PhysicsWorld } from "./PhysicsWorld";
+import { SoundManager } from "./SoundManager";
 import { WeaponSystem } from "./WeaponSystem";
 import type { AssetManager } from "./AssetManager";
 import type { Hud } from "../ui/Hud";
@@ -80,6 +81,7 @@ export class Game {
   private readonly dynamicProps: DynamicProp[] = [];
   private readonly weapon: THREE.Group;
   private readonly weaponSystem: WeaponSystem;
+  private readonly sound = new SoundManager();
   private readonly weaponBase = new THREE.Vector3(0.32, -0.36, -0.74);
   private readonly cameraTarget = new THREE.Vector3();
   private readonly correctionOffset = new THREE.Vector3();
@@ -159,11 +161,15 @@ export class Game {
       canvas,
       getTargets: () => [...this.remotePlayers.values()].map((remote) => remote.group),
       getLatencyMs: () => this.network.latencyMs,
-      onShoot: (shot) => this.network.sendShoot(shot),
+      onShoot: (shot) => {
+        this.sound.playGunshot();
+        this.network.sendShoot(shot);
+      },
     });
 
     this.input = new InputController(canvas, (locked) => {
       if (locked) {
+        this.sound.resume();
         this.hud.setPlaying();
       } else if (this.ready) {
         this.hud.setPaused();
@@ -182,7 +188,13 @@ export class Game {
         }
       },
       onPlayerLeft: (playerId) => this.removeRemote(playerId),
-      onShotFired: (event) => this.weaponSystem.spawnRemoteShot(event),
+      onShotFired: (event) => {
+        this.weaponSystem.spawnRemoteShot(event);
+        if (event.shooterId !== this.localPlayerId) {
+          this.sound.playGunshot(event.origin);
+          this.sound.playImpact(event.end, event.headshot);
+        }
+      },
       onDamage: (event) => this.handleDamage(event),
       onDeath: (event) => this.handleDeath(event),
       onRespawn: (event) => this.handleRespawn(event),
@@ -304,6 +316,7 @@ export class Game {
       this.applySelfState(self);
     }
     this.hud.setScoreboard(snapshot.players, this.localPlayerId);
+    this.hud.setMatchState(snapshot.match, snapshot.players, this.localPlayerId);
     this.updatePlayerCount();
   }
 

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import RAPIER from "@dimforge/rapier3d/rapier.js";
+import { MatchManager } from "./match/MatchManager.js";
 import {
   PROTOCOL_VERSION,
   isClientMessage,
@@ -92,6 +93,7 @@ interface Player {
 }
 
 const players = new Map<string, Player>();
+const matchManager = new MatchManager();
 const playerColliderHandles = new Set<number>();
 
 let serverTick = 0;
@@ -441,11 +443,22 @@ function simulateTick(): void {
     }
   }
 
+  const nowMs = Date.now();
+  const transition = matchManager.update(nowMs, players.values());
+  if (transition?.type === "resetRound") {
+    for (const player of players.values()) {
+      player.kills = 0;
+      player.deaths = 0;
+      respawnPlayer(player);
+    }
+  }
+
   broadcast({
     type: "snapshot",
     tick: serverTick,
-    serverTime: Date.now(),
+    serverTime: nowMs,
     players: currentSnapshot(),
+    match: matchManager.getSnapshot(nowMs),
   });
 }
 
@@ -501,7 +514,7 @@ function sampleHistory(player: Player, at: number): Vec3 {
  * 4. Apply damage and broadcast shot/damage/death events.
  */
 function handleShoot(shooter: Player, message: ShootMessage): void {
-  if (!shooter.alive) {
+  if (!shooter.alive || matchManager.getPhase() === "ROUND_OVER") {
     return;
   }
 
@@ -671,6 +684,7 @@ wss.on("connection", (socket) => {
     serverTime: Date.now(),
     tick: serverTick,
     players: currentSnapshot(),
+    match: matchManager.getSnapshot(Date.now()),
   });
 
   broadcast({ type: "playerJoined", serverTime: Date.now(), player: snapshotPlayer(player) }, socket);

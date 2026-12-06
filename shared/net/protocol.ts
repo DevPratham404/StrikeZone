@@ -8,10 +8,21 @@ import { MAX_PITCH, SERVER_TICK_RATE } from "../movement";
 export { SERVER_TICK_RATE };
 
 /**
- * Version 3 adds authoritative hitscan combat: shoot requests, shot/damage/
- * death/respawn events, and health/score fields on player snapshots.
+ * Version 4 adds match state machine (WARMUP, ACTIVE, ROUND_OVER), round timer,
+ * frag limit, and winner tracking on welcome/snapshot messages.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
+
+export type MatchPhase = "WARMUP" | "ACTIVE" | "ROUND_OVER";
+
+export interface MatchStateSnapshot {
+  phase: MatchPhase;
+  roundNumber: number;
+  timeRemainingMs: number;
+  fragLimit: number;
+  winnerId: string | null;
+  winnerName: string | null;
+}
 
 export interface Vec3 {
   x: number;
@@ -87,6 +98,7 @@ export interface WelcomeMessage {
   serverTime: number;
   tick: number;
   players: PlayerStateSnapshot[];
+  match: MatchStateSnapshot;
 }
 
 /** Broadcast every simulation tick (20 Hz). */
@@ -95,6 +107,7 @@ export interface SnapshotMessage {
   tick: number;
   serverTime: number;
   players: PlayerStateSnapshot[];
+  match: MatchStateSnapshot;
 }
 
 export interface PlayerJoinedMessage {

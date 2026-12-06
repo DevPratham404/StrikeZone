@@ -1,5 +1,5 @@
 import type { NetworkStatus } from "../network/NetworkClient";
-import type { PlayerStateSnapshot } from "../../shared/net/protocol";
+import type { MatchStateSnapshot, PlayerStateSnapshot } from "../../shared/net/protocol";
 import { MAX_HEALTH } from "../../shared/combat";
 
 function element<T extends HTMLElement>(id: string): T {
@@ -23,6 +23,16 @@ export class Hud {
   private readonly netRtt = element<HTMLSpanElement>("net-rtt");
   private readonly statFps = element<HTMLElement>("stat-fps");
   private readonly statPos = element<HTMLElement>("stat-pos");
+  private readonly matchBanner = element<HTMLDivElement>("match-banner");
+  private readonly matchRound = element<HTMLSpanElement>("match-round");
+  private readonly matchPhase = element<HTMLSpanElement>("match-phase");
+  private readonly matchTimer = element<HTMLElement>("match-timer");
+  private readonly matchLimit = element<HTMLSpanElement>("match-limit");
+  private readonly roundOverOverlay = element<HTMLDivElement>("round-over-overlay");
+  private readonly roundOverEyebrow = element<HTMLParagraphElement>("round-over-eyebrow");
+  private readonly roundOverWinner = element<HTMLHeadingElement>("round-over-winner");
+  private readonly roundOverStandings = element<HTMLDivElement>("round-over-standings");
+  private readonly roundOverCountdown = element<HTMLElement>("round-over-countdown");
   private readonly statNet = element<HTMLElement>("stat-net");
   private readonly statPlayers = element<HTMLElement>("stat-players");
   private readonly statKills = element<HTMLElement>("stat-kills");
@@ -265,5 +275,46 @@ export class Hud {
   private tickRespawn(): void {
     const remaining = Math.max(0, this.respawnDeadline - performance.now());
     this.deathCountdown.textContent = (remaining / 1000).toFixed(1);
+  }
+
+  setMatchState(
+    match: MatchStateSnapshot,
+    players: readonly PlayerStateSnapshot[],
+    localPlayerId: string | null,
+  ): void {
+    this.matchBanner.dataset.phase = match.phase;
+    this.matchRound.textContent = `R${match.roundNumber}`;
+    this.matchPhase.textContent = match.phase.replace("_", " ");
+    this.matchLimit.textContent = `FT${match.fragLimit}`;
+
+    const totalSeconds = Math.ceil(match.timeRemainingMs / 1000);
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    this.matchTimer.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+    if (match.phase === "ROUND_OVER") {
+      this.roundOverOverlay.hidden = false;
+      this.roundOverEyebrow.textContent = `ROUND ${match.roundNumber} COMPLETE`;
+      this.roundOverWinner.innerHTML = match.winnerName
+        ? `WINNER: <span>${match.winnerName}</span>`
+        : `MATCH <span>DRAW</span>`;
+      this.roundOverCountdown.textContent = String(totalSeconds);
+
+      const sorted = [...players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+      this.roundOverStandings.replaceChildren(
+        ...sorted.slice(0, 6).map((p, idx) => {
+          const row = document.createElement("div");
+          row.className = p.id === localPlayerId ? "round-over-row is-local" : "round-over-row";
+          const name = document.createElement("span");
+          name.textContent = `#${idx + 1} ${p.displayName}`;
+          const kd = document.createElement("strong");
+          kd.textContent = `${p.kills}K / ${p.deaths}D`;
+          row.append(name, kd);
+          return row;
+        }),
+      );
+    } else {
+      this.roundOverOverlay.hidden = true;
+    }
   }
 }

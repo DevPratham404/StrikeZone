@@ -1,6 +1,6 @@
 # StrikeZone — Architecture
 
-> **Status:** Phase 3 asset delivery implemented; update this document as implementation lands.
+> **Status:** Phase 5 audio & match state machine implemented; update this document as implementation lands.
 > **Last updated:** 2026-12-06
 
 ## 1. Design Goals
