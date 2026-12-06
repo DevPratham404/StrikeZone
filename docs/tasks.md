@@ -12,7 +12,7 @@
 | 1 | Single-player movement sandbox | In Progress |
 | 2 | Multiplayer vertical slice | In Progress |
 | 3 | Asset delivery system | Completed |
-| 4 | Core gameplay & match loop | Todo |
+| 4 | Combat, damage & health sync | Completed |
 | 5 | Presentation, performance & hardening | Todo |
 
 ---
@@ -70,16 +70,16 @@
 | 3.7 | Wire GLB/texture loading through asset manager | Completed | `loadGLTF` cached parse, weapon view-model swap |
 | 3.8 | Reproducible demo asset + manifest generator | Completed | `npm run assets:generate` |
 
-## Phase 4 — Core Gameplay & Match Loop
+## Phase 4 — Combat, Damage & Health Sync
 
 | # | Task | Status | Notes |
 |---|---|---|---|
-| 4.1 | Weapon definitions and fire-rate controller | Todo | Rifle + shotgun |
-| 4.2 | Server-side hitscan validation and damage | Todo | Rewind hitboxes |
-| 4.3 | Health, death, respawn, spawn safety | Todo | |
-| 4.4 | Team Deathmatch scoring and timer | Todo | 4v4 / 6v6 |
-| 4.5 | Match state machine and scoreboard | Todo | |
-| 4.6 | Round/match events and HUD feedback | Todo | Hit markers, kill feed |
+| 4.1 | Hitscan weapon fire-rate controller + view-model | Completed | `WeaponSystem`, AR-20 at 120 ms; shotgun later |
+| 4.2 | Server-side hitscan validation and damage | Completed | Rapier environment raycast, rewound capsule tests |
+| 4.3 | Health, death, respawn, spawn safety | Completed | 100 HP, 3 s respawn, spawn rotation > 6 m from living |
+| 4.4 | Kill/death scoreboard | Completed | In-memory K/D, sorted scoreboard, per-tick snapshot fields |
+| 4.5 | Combat protocol + lag compensation | Completed | Protocol v3, 1 s history, capped 300 ms rewind |
+| 4.6 | Combat events and HUD feedback | Completed | Hit markers, damage flash, kill feed/banner, death overlay |
 | 4.7 | Basic bot warm-up (optional) | Todo | Not a launch requirement |
 
 ## Phase 5 — Presentation, Performance & Hardening
@@ -90,10 +90,12 @@
 | 5.2 | Audio: footsteps, gunfire, spatial cues | Todo | |
 | 5.3 | Post-processing and quality presets | Todo | |
 | 5.4 | Performance profiling and budget enforcement | Todo | |
-| 5.5 | Rate limiting, input validation, origin checks | Todo | |
+| 5.5 | Rate limiting, input validation, origin checks | In Progress | Movement/shoot validation done; per-socket rate caps pending |
 | 5.6 | Playwright smoke tests + CI | Todo | |
 | 5.7 | Deployment: static CDN + game server | Todo | |
 | 5.8 | Privacy, logging, and abuse policy | Todo | |
+| 5.9 | Team Deathmatch scoring and timer | Todo | 4v4 / 6v6, moved from Phase 4 |
+| 5.10 | Full match state machine | Todo | Warm-up → live → post-match, moved from Phase 4 |
 
 ---
 

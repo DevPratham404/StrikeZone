@@ -2,7 +2,7 @@
 
 Browser-native 3D multiplayer FPS. Built with Vite, TypeScript, Three.js, Rapier, and a Node.js WebSocket server.
 
-> **Status:** Phase 3 asset delivery. Versioned packs stream once, verify with SHA-256, cache on device, and load instantly on later matches; combat is next.
+> **Status:** Phase 4 combat. Server-authoritative hitscan, health/damage, death and respawn, and a live K/D scoreboard on top of the Phase 3 asset pipeline.
 
 ## Quick Start
 
@@ -41,6 +41,7 @@ unset so the client uses the Vite proxy at `/ws`.
 - `Shift` — sprint
 - `Space` — jump
 - `Mouse` — look
+- `Left Mouse` — fire (120 ms cadence)
 - `Esc` — release pointer lock / pause
 - Click **Deploy** — enter the arena
 
@@ -55,9 +56,10 @@ strikeZone/
 ├─ shared/
 │  ├─ net/                # Protocol types shared by client and server
 │  ├─ world/              # Canonical arena layout and colliders
+│  ├─ combat.ts           # Damage/fire-rate constants and ray/capsule hit math
 │  └─ movement.ts         # Shared movement constants and math
 ├─ src/
-│  ├─ core/               # Game loop, input, physics, rendering, asset manager
+│  ├─ core/               # Game loop, input, physics, weapon system, asset manager
 │  ├─ network/            # WebSocket client + reconnect/ping
 │  ├─ ui/                 # DOM HUD, download lobby, menu state
 │  ├─ main.ts             # Browser entry point
@@ -76,15 +78,22 @@ strikeZone/
 - [Task Backlog](docs/tasks.md)
 - [Bug Tracker](docs/bug_tracker.md)
 
-## Current Phase 3 Build
+## Current Phase 4 Build
 
 - Pointer-lock FPS camera with WASD, sprint, jump, and gravity.
 - Rapier kinematic character controller with collision, autostep, and snap-to-ground.
-- Graybox arena with static cover, dynamic crates, lighting, and a first-person weapon shell.
+- Graybox arena with static cover, dynamic crates, lighting, and a first-person rifle view-model.
 - Authoritative Node server running a fixed 20 Hz Rapier simulation with per-player capsules.
 - Sequenced input packets (WASD, sprint, jump, yaw, pitch) with server-side validation.
 - Client-side prediction and reconciliation that replays unacknowledged inputs after corrections.
 - Remote player capsule meshes with nameplates, interpolated 100 ms behind the latest snapshot.
+- First-person hitscan with muzzle flash, recoil, predicted tracers, and remote shot tracers.
+- Server-validated `shoot` packets: origin/sequence/fire-rate checks, environment raycast, and
+  lag-compensated capsule hits against ~1 s of position history (capped 300 ms rewind).
+- 100 HP, 25 body / 50 headshot damage, death events, and 3 s respawns with safer spawn selection.
+- Live K/D scoreboard, health bar, kill feed, hit markers, damage flash, kill banner, and a death
+  overlay with respawn countdown.
+- Protocol v3 with `shoot`, `shotFired`, `damage`, `death`, `respawn`, and combat snapshot fields.
 - FF/BGMI-style download lobby with pack sizes, streamed progress, speed, and verification states.
 - `/version.json` manifest validated client-side; SHA-256 verified before anything is cached.
 - IndexedDB metadata + Cache API binaries under `strikezone-assets`, with memory fallback.
@@ -99,8 +108,8 @@ strikeZone/
 2. **Phase 1** — movement tuning, arena iteration, debug tools. ✅
 3. **Phase 2** — authoritative rooms, prediction, reconciliation, snapshots. ✅
 4. **Phase 3** — versioned IndexedDB + Cache API asset delivery. ✅
-5. **Phase 4** — weapons, damage, respawn, Team Deathmatch. 🚧
-6. **Phase 5** — presentation, performance, security, deploy.
+5. **Phase 4** — hitscan combat, authoritative damage, respawn, K/D scoreboard. ✅
+6. **Phase 5** — presentation, Team Deathmatch, performance, security, deploy.
 
 ## License
 

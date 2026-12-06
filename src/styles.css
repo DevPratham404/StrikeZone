@@ -227,6 +227,367 @@ input {
   bottom: 0;
 }
 
+/* Hit marker */
+.hitmarker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity 110ms ease;
+  pointer-events: none;
+}
+
+.hitmarker.is-visible {
+  opacity: 1;
+}
+
+.hitmarker span {
+  position: absolute;
+  width: 11px;
+  height: 2px;
+  background: #ffd8c2;
+  box-shadow: 0 0 7px rgba(255, 107, 44, 0.9);
+}
+
+.hitmarker.is-headshot span {
+  background: #ff4d5e;
+  box-shadow: 0 0 9px rgba(255, 77, 94, 0.95);
+}
+
+.hitmarker span:nth-child(1) {
+  top: 6px;
+  left: 1px;
+  transform: rotate(45deg);
+}
+
+.hitmarker span:nth-child(2) {
+  top: 6px;
+  right: 1px;
+  transform: rotate(-45deg);
+}
+
+.hitmarker span:nth-child(3) {
+  bottom: 6px;
+  left: 1px;
+  transform: rotate(-45deg);
+}
+
+.hitmarker span:nth-child(4) {
+  right: 1px;
+  bottom: 6px;
+  transform: rotate(45deg);
+}
+
+/* Scoreboard */
+.scoreboard {
+  position: absolute;
+  top: 74px;
+  right: 28px;
+  width: 252px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: rgba(8, 12, 17, 0.66);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transition: opacity 180ms ease;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+
+.is-playing .scoreboard {
+  opacity: 1;
+}
+
+.scoreboard-head,
+.scoreboard-labels,
+.scoreboard-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 54px 30px;
+  align-items: center;
+  gap: 6px;
+}
+
+.scoreboard-head {
+  grid-template-columns: 1fr auto;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  letter-spacing: 0.14em;
+}
+
+.scoreboard-labels {
+  padding: 7px 0 4px;
+  color: #566473;
+  text-transform: uppercase;
+}
+
+.scoreboard-labels span:nth-child(2),
+.scoreboard-labels span:nth-child(3) {
+  text-align: right;
+}
+
+.scoreboard-row {
+  padding: 4px 0;
+  border-top: 1px solid rgba(167, 184, 204, 0.08);
+  color: #c1cfdd;
+}
+
+.scoreboard-row.is-self {
+  color: var(--accent);
+}
+
+.scoreboard-row.is-dead {
+  opacity: 0.42;
+}
+
+.scoreboard-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scoreboard-score,
+.scoreboard-health {
+  text-align: right;
+}
+
+/* Kill feed */
+.killfeed {
+  position: absolute;
+  top: 82px;
+  left: 28px;
+  display: grid;
+  gap: 5px;
+  max-width: 320px;
+}
+
+.killfeed-item {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: start;
+  gap: 8px;
+  padding: 6px 9px;
+  border-left: 2px solid var(--accent);
+  background: rgba(8, 12, 17, 0.62);
+  color: #c6d3e0;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.07em;
+  animation: card-in 180ms ease both;
+  transition: opacity 240ms ease;
+}
+
+.killfeed-item.is-expiring {
+  opacity: 0;
+}
+
+.killfeed-killer {
+  color: #ffffff;
+}
+
+.killfeed-weapon {
+  color: var(--accent);
+}
+
+.killfeed-victim {
+  color: #ff9aa5;
+}
+
+/* Kill / elimination banner */
+.combat-banner {
+  position: absolute;
+  top: 17%;
+  left: 50%;
+  transform: translate(-50%, -8px);
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 107, 44, 0.35);
+  background: rgba(20, 10, 5, 0.7);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: clamp(16px, 2vw, 24px);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  opacity: 0;
+  transition: opacity 160ms ease, transform 160ms ease;
+  white-space: nowrap;
+}
+
+.combat-banner.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Vitals */
+.vitals {
+  position: absolute;
+  right: 28px;
+  bottom: 28px;
+  width: 250px;
+  padding: 12px 14px;
+  border-right: 2px solid var(--accent);
+  background: linear-gradient(270deg, rgba(8, 12, 17, 0.7), transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+  font-family: var(--font-mono);
+}
+
+.is-playing .vitals {
+  opacity: 1;
+}
+
+.vitals-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+}
+
+#vitals-status {
+  color: #5ed6a3;
+}
+
+#vitals-status[data-state="down"] {
+  color: var(--danger);
+}
+
+.health-readout {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 3px 0 6px;
+}
+
+.health-readout strong {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.health-readout span {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.health-bar {
+  height: 6px;
+  overflow: hidden;
+  background: rgba(167, 184, 204, 0.14);
+}
+
+#health-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #5ed6a3;
+  transition: width 180ms ease, background 180ms ease;
+}
+
+#health-fill[data-state="wounded"] {
+  background: #ffb347;
+}
+
+#health-fill[data-state="critical"] {
+  background: var(--danger);
+}
+
+.vitals-score {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 9px;
+  color: #6d7c8d;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.vitals-score strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Damage feedback */
+.damage-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  background: radial-gradient(ellipse at center, transparent 38%, rgba(255, 38, 62, 0.4) 100%);
+}
+
+.damage-flash.is-visible {
+  opacity: 1;
+}
+
+/* Death / respawn overlay */
+.death-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at center, rgba(80, 10, 20, 0.22), transparent 55%),
+    rgba(4, 6, 9, 0.66);
+  backdrop-filter: blur(2px);
+  animation: fade-in 200ms ease both;
+}
+
+.death-overlay[hidden] {
+  display: none;
+}
+
+.death-card {
+  text-align: center;
+  padding: 28px 40px;
+  border-top: 1px solid rgba(255, 77, 94, 0.35);
+  border-bottom: 1px solid rgba(255, 77, 94, 0.35);
+  background: rgba(8, 12, 17, 0.46);
+}
+
+.death-card h2 {
+  margin: 4px 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(38px, 6vw, 72px);
+  font-weight: 900;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+}
+
+.death-card h2 span {
+  color: var(--danger);
+}
+
+.death-killer {
+  margin: 0 0 12px;
+  color: #d5dee8;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.death-respawn {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.death-respawn strong {
+  color: var(--accent);
+  font-size: 16px;
+}
+
 .stat-block {
   position: absolute;
   left: 28px;
@@ -1036,6 +1397,35 @@ kbd {
   .stat-block {
     left: 16px;
     bottom: 16px;
+  }
+
+  .scoreboard {
+    display: none;
+  }
+
+  .killfeed {
+    top: 64px;
+    left: 16px;
+    max-width: 220px;
+  }
+
+  .vitals {
+    right: 16px;
+    bottom: 16px;
+    width: 170px;
+  }
+
+  .health-readout strong {
+    font-size: 28px;
+  }
+
+  .combat-banner {
+    top: 13%;
+    font-size: 15px;
+  }
+
+  .death-card {
+    padding: 22px 20px;
   }
 
   .overlay-footer {

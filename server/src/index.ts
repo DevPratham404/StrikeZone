@@ -9,12 +9,15 @@ import {
   type InputMessage,
   type PlayerStateSnapshot,
   type ServerMessage,
+  type ShootMessage,
   type Vec3,
 } from "../../shared/net/protocol.js";
 import {
+  EYE_HEIGHT,
   FIXED_DT,
   GRAVITY,
   GROUND_STICK_VELOCITY,
+  INTERPOLATION_DELAY_MS,
   JUMP_SPEED,
   KILL_PLANE_Y,
   MAX_INPUTS_PER_TICK,
@@ -30,6 +33,18 @@ import {
   normalizeYaw,
 } from "../../shared/movement.js";
 import {
+  FIRE_INTERVAL_MS,
+  HEADSHOT_MULTIPLIER,
+  LAG_COMPENSATION_LIMIT_MS,
+  MAX_HEALTH,
+  MAX_SHOT_ORIGIN_ERROR,
+  RESPAWN_DELAY_MS,
+  WEAPON_DAMAGE,
+  WEAPON_RANGE,
+  normalizeDirection,
+  rayCapsuleIntersection,
+} from "../../shared/combat.js";
+import {
   ARENA_CRATES,
   ARENA_STATIC_BOXES,
   SPAWN_POINTS,
@@ -41,6 +56,13 @@ const HOST = process.env.HOST ?? "0.0.0.0";
 const WS_PATH = "/ws";
 const TICK_MS = 1000 / SERVER_TICK_RATE;
 const MAX_NAME_LENGTH = 20;
+const HISTORY_WINDOW_MS = 1000;
+const SHOT_ORIGIN_TOLERANCE_SQ = MAX_SHOT_ORIGIN_ERROR * MAX_SHOT_ORIGIN_ERROR;
+
+interface PositionSample {
+  at: number;
+  position: Vec3;
+}
 
 interface Player {
   id: string;
@@ -59,9 +81,18 @@ interface Player {
   lastReceivedSeq: number;
   lastProcessedSeq: number;
   spawnIndex: number;
+  health: number;
+  alive: boolean;
+  kills: number;
+  deaths: number;
+  respawnAt: number;
+  lastShotAt: number;
+  lastShotSeq: number;
+  history: PositionSample[];
 }
 
 const players = new Map<string, Player>();
+const playerColliderHandles = new Set<number>();
 
 let serverTick = 0;
 let spawnCursor = 0;
@@ -183,9 +214,22 @@ function createPlayer(id: string, socket: WebSocket): Player {
     lastReceivedSeq: 0,
     lastProcessedSeq: 0,
     spawnIndex,
+    health: MAX_HEALTH,
+    alive: true,
+    kills: 0,
+    deaths: 0,
+    respawnAt: 0,
+    lastShotAt: 0,
+    lastShotSeq: 0,
+    history: [],
   };
 
   body.setRotation(quaternionFromYaw(spawn.yaw), true);
+  playerColliderHandles.add(collider.handle);
+  player.history.push({
+    at: performance.now(),
+    position: { x: spawn.x, y: spawn.y, z: spawn.z },
+  });
   players.set(id, player);
   return player;
 }
@@ -196,6 +240,7 @@ function quaternionFromYaw(yaw: number): { x: number; y: number; z: number; w: n
 
 function removePlayer(player: Player): void {
   players.delete(player.id);
+  playerColliderHandles.delete(player.collider.handle);
   world.removeRigidBody(player.body);
   broadcast({ type: "playerLeft", playerId: player.id });
   console.info(`[net] disconnect ${player.id} (${players.size} online)`);
@@ -212,6 +257,10 @@ function snapshotPlayer(player: Player): PlayerStateSnapshot {
     pitch: player.pitch,
     grounded: player.grounded,
     lastProcessedSeq: player.lastProcessedSeq,
+    health: player.health,
+    alive: player.alive,
+    kills: player.kills,
+    deaths: player.deaths,
   };
 }
 
@@ -220,14 +269,51 @@ function currentSnapshot(): PlayerStateSnapshot[] {
 }
 
 function respawnPlayer(player: Player): void {
-  const spawn = spawnFor(player.spawnIndex);
-  player.body.setTranslation({ x: spawn.x, y: spawn.y, z: spawn.z }, true);
-  player.body.setRotation(quaternionFromYaw(spawn.yaw), true);
+  // Rotate through spawn points and avoid dropping a player next to another.
+  for (let attempt = 0; attempt < SPAWN_POINTS.length; attempt += 1) {
+    const candidate = spawnFor(player.spawnIndex + attempt);
+    const farEnough = [...players.values()].every(
+      (other) =>
+        other.id === player.id ||
+        !other.alive ||
+        Math.hypot(
+          other.body.translation().x - candidate.x,
+          other.body.translation().z - candidate.z,
+        ) > 6,
+    );
+    if (farEnough || attempt === SPAWN_POINTS.length - 1) {
+      player.spawnIndex += attempt;
+      player.body.setTranslation({ x: candidate.x, y: candidate.y, z: candidate.z }, true);
+      player.body.setRotation(quaternionFromYaw(candidate.yaw), true);
+      player.yaw = candidate.yaw;
+      break;
+    }
+  }
+
   player.verticalVelocity = 0;
   player.grounded = false;
   player.velocity = { x: 0, y: 0, z: 0 };
-  player.yaw = spawn.yaw;
   player.pitch = 0;
+  player.health = MAX_HEALTH;
+  player.alive = true;
+  player.respawnAt = 0;
+  player.inputQueue.length = 0;
+  player.history.length = 0;
+  const position = player.body.translation();
+  player.history.push({
+    at: performance.now(),
+    position: { x: position.x, y: position.y, z: position.z },
+  });
+}
+
+function broadcastRespawn(player: Player): void {
+  const position = player.body.translation();
+  broadcast({
+    type: "respawn",
+    playerId: player.id,
+    position: { x: position.x, y: position.y, z: position.z },
+    health: player.health,
+  });
 }
 
 function idleInput(player: Player): InputMessage {
@@ -300,8 +386,17 @@ function simulatePlayerInput(player: Player, input: InputMessage): void {
 
 function simulateTick(): void {
   serverTick += 1;
+  const wallClock = Date.now();
 
   for (const player of players.values()) {
+    if (!player.alive) {
+      if (wallClock >= player.respawnAt) {
+        respawnPlayer(player);
+        broadcastRespawn(player);
+      }
+      continue;
+    }
+
     let processed = 0;
 
     while (player.inputQueue.length > 0 && processed < MAX_INPUTS_PER_TICK) {
@@ -323,9 +418,26 @@ function simulateTick(): void {
 
   world.step();
 
+  const sampledAt = performance.now();
   for (const player of players.values()) {
-    if (player.body.translation().y < KILL_PLANE_Y) {
+    if (player.alive && player.body.translation().y < KILL_PLANE_Y) {
+      // Falling out of the world respawns immediately without a kill credit.
       respawnPlayer(player);
+      broadcastRespawn(player);
+    }
+
+    if (player.alive) {
+      const position = player.body.translation();
+      player.history.push({
+        at: sampledAt,
+        position: { x: position.x, y: position.y, z: position.z },
+      });
+      while (
+        player.history.length > 2 &&
+        player.history[0].at < sampledAt - HISTORY_WINDOW_MS
+      ) {
+        player.history.shift();
+      }
     }
   }
 
@@ -358,6 +470,180 @@ function queueInput(player: Player, message: InputMessage): void {
     jump: message.jump === true,
     yaw: normalizeYaw(message.yaw),
     pitch: clamp(message.pitch, -MAX_PITCH, MAX_PITCH),
+  });
+}
+
+function sampleHistory(player: Player, at: number): Vec3 {
+  const history = player.history;
+  if (history.length === 0) {
+    const position = player.body.translation();
+    return { x: position.x, y: position.y, z: position.z };
+  }
+
+  let best = history[0];
+  let bestDelta = Math.abs(best.at - at);
+  for (const sample of history) {
+    const delta = Math.abs(sample.at - at);
+    if (delta < bestDelta) {
+      best = sample;
+      bestDelta = delta;
+    }
+  }
+  return best.position;
+}
+
+/**
+ * Authoritative hitscan resolution:
+ * 1. Validate the client shot against the server eye and fire-rate cooldown.
+ * 2. Raycast the arena/crates, excluding all player capsules.
+ * 3. Rewind each alive target by interpolation delay + half RTT and run an
+ *    analytic ray/capsule test against that historical position.
+ * 4. Apply damage and broadcast shot/damage/death events.
+ */
+function handleShoot(shooter: Player, message: ShootMessage): void {
+  if (!shooter.alive) {
+    return;
+  }
+
+  const now = performance.now();
+  // Tolerate small scheduler/network jitter between evenly spaced client shots.
+  if (now - shooter.lastShotAt < FIRE_INTERVAL_MS * 0.85) {
+    return;
+  }
+  if (message.seq <= shooter.lastShotSeq) {
+    return;
+  }
+
+  const direction = normalizeDirection(message.direction);
+  if (!direction) {
+    return;
+  }
+
+  const serverEyeBase = shooter.body.translation();
+  const serverEye = {
+    x: serverEyeBase.x,
+    y: serverEyeBase.y + EYE_HEIGHT,
+    z: serverEyeBase.z,
+  };
+  const originErrorX = message.origin.x - serverEye.x;
+  const originErrorY = message.origin.y - serverEye.y;
+  const originErrorZ = message.origin.z - serverEye.z;
+  if (
+    originErrorX * originErrorX +
+      originErrorY * originErrorY +
+      originErrorZ * originErrorZ >
+    SHOT_ORIGIN_TOLERANCE_SQ
+  ) {
+    return;
+  }
+
+  shooter.lastShotAt = now;
+  shooter.lastShotSeq = message.seq;
+
+  const ray = new RAPIER.Ray(message.origin, direction);
+  const environmentHit = world.castRay(
+    ray,
+    WEAPON_RANGE,
+    true,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (collider) => !playerColliderHandles.has(collider.handle),
+  );
+  const environmentDistance = environmentHit
+    ? environmentHit.timeOfImpact
+    : WEAPON_RANGE;
+
+  const reportedLatency = clamp(message.latencyMs, 0, 300);
+  const rewindMs = Math.min(
+    LAG_COMPENSATION_LIMIT_MS,
+    INTERPOLATION_DELAY_MS + reportedLatency / 2,
+  );
+  const targetAt = now - rewindMs;
+
+  let best:
+    | {
+        target: Player;
+        distance: number;
+        point: Vec3;
+        headshot: boolean;
+      }
+    | null = null;
+
+  for (const target of players.values()) {
+    if (!target.alive || target.id === shooter.id) {
+      continue;
+    }
+
+    const historicalPosition = sampleHistory(target, targetAt);
+    const hit = rayCapsuleIntersection(message.origin, direction, historicalPosition);
+    if (!hit || hit.distance > WEAPON_RANGE || hit.distance > environmentDistance) {
+      continue;
+    }
+
+    if (!best || hit.distance < best.distance) {
+      best = {
+        target,
+        distance: hit.distance,
+        point: hit.point,
+        headshot: hit.headshot,
+      };
+    }
+  }
+
+  const endDistance = best ? best.distance : environmentDistance;
+  const end = {
+    x: message.origin.x + direction.x * endDistance,
+    y: message.origin.y + direction.y * endDistance,
+    z: message.origin.z + direction.z * endDistance,
+  };
+
+  broadcast({
+    type: "shotFired",
+    shooterId: shooter.id,
+    origin: message.origin,
+    end,
+    hitPlayerId: best ? best.target.id : null,
+    headshot: best ? best.headshot : false,
+  });
+
+  if (!best) {
+    return;
+  }
+
+  const damage = Math.round(
+    WEAPON_DAMAGE * (best.headshot ? HEADSHOT_MULTIPLIER : 1),
+  );
+  best.target.health = Math.max(0, best.target.health - damage);
+
+  broadcast({
+    type: "damage",
+    attackerId: shooter.id,
+    targetId: best.target.id,
+    amount: damage,
+    health: best.target.health,
+    headshot: best.headshot,
+    point: best.point,
+  });
+
+  if (best.target.health > 0 || !best.target.alive) {
+    return;
+  }
+
+  best.target.alive = false;
+  best.target.deaths += 1;
+  best.target.respawnAt = Date.now() + RESPAWN_DELAY_MS;
+  shooter.kills += 1;
+
+  broadcast({
+    type: "death",
+    killerId: shooter.id,
+    killerName: shooter.displayName,
+    victimId: best.target.id,
+    victimName: best.target.displayName,
+    headshot: best.headshot,
+    respawnInMs: RESPAWN_DELAY_MS,
   });
 }
 
@@ -416,6 +702,11 @@ wss.on("connection", (socket) => {
 
     if (message.type === "input") {
       queueInput(player, message);
+      return;
+    }
+
+    if (message.type === "shoot") {
+      handleShoot(player, message);
       return;
     }
 

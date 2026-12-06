@@ -72,8 +72,10 @@ main.ts
           ├─ sample input
           ├─ fixed-step local prediction (20 Hz)
           ├─ send sequenced input, retain unacked commands
+          ├─ hitscan fire on mouse-down (raycast, tracers, muzzle flash)
           ├─ reconcile authoritative snapshots
           ├─ interpolate remote entities (100 ms behind)
+          ├─ drive combat HUD from damage/death/respawn events
           └─ render (display refresh)
   → optional packs continue downloading in the background
   → once a cached weapon GLB exists, Game swaps the procedural view-model
@@ -85,6 +87,9 @@ main.ts
   remote-player interpolation, and high-level state.
 - **`core/PhysicsWorld.ts`** — wraps Rapier initialization, fixed stepping, and collider helpers.
 - **`core/InputController.ts`** — Pointer Lock, keyboard/mouse sampling, input buffers.
+- **`core/WeaponSystem.ts`** — first-person hitscan: fire cadence, recoil, muzzle flash/light,
+  predicted tracers, remote-shot tracers, and the `shoot` request. Damage stays server-authoritative.
+- **`shared/combat.ts`** — combat constants plus pure ray/capsule intersection and headshot math.
 - **`core/PlayerController.ts`** — planned extraction of the movement state machine currently in
   `Game`; movement constants live in `shared/movement.ts`.
 - **`network/NetworkClient.ts`** — transport lifecycle, latency stats, reconnect policy, sequenced
@@ -162,23 +167,45 @@ jitter-free remote motion over ordered-but-variable WebSocket delivery.
 
 ### 5.5 Lag compensation
 
-- Planned for Phase 4 combat, not yet implemented.
-- Server will keep ~1 second of player hitbox history.
-- On fire, the server rewinds hitboxes to the shooter's estimated render time.
-- MVP uses a capped rewind window (150 ms) to limit abuse.
+- The server keeps ~1 second of player position history (sampled every tick).
+- On fire it rewinds targets to `now - (INTERPOLATION_DELAY_MS + reportedRTT / 2)`, clamped to the
+  `LAG_COMPENSATION_LIMIT_MS` (300 ms) cap.
+- Each shooter must include its latest RTT in the `shoot` message.
+- The rewind cannot be abused to hit behind walls: the server raycasts the environment at present
+  time and only accepts the nearest target in front of that impact.
+- Player hits use an analytic ray-vs-Y-capsule test against the rewound position; the environment
+  uses Rapier `world.castRay` with player colliders excluded.
 
-### 5.6 Message types (Phase 2)
+### 5.6 Authoritative combat
+
+- Health is 100, body damage 25, headshot multiplier 2 (50). Fire interval is 120 ms; range 140 m.
+- `shoot` is rate-limited server-side at `FIRE_INTERVAL_MS * 0.85` to absorb scheduler jitter and
+  rejects non-monotonic sequences, dead shooters, non-finite directions, and origins more than 3 m
+  from the server eye.
+- Death sets `alive = false`, increments the victim's deaths and the killer's kills, freezes the
+  body, and broadcasts `death` with a relative respawn delay (3 s).
+- Respawn rotates through spawn points, prefers points > 6 m from living players, restores 100 HP,
+  and broadcasts `respawn`. Falling below the kill plane respawns immediately without kill credit.
+- Client hit markers, damage flash, kill banner, and kill feed are driven by authoritative
+  `damage`/`death` events, never by the local raycast.
+
+### 5.7 Message types (Phase 4, protocol v3)
 
 | Direction | Type | Purpose |
 |---|---|---|
 | C→S | `hello` | Protocol version and optional display name |
 | S→C | `welcome` | Player ID, room players, tick rate, server time |
 | C→S | `input` | Sequenced movement command (axes, sprint, jump, yaw, pitch) |
-| S→C | `snapshot` | All player states plus last processed input sequence |
+| C→S | `shoot` | Hitscan shot: sequence, origin, direction, reported RTT |
+| S→C | `snapshot` | Player states plus `health`, `alive`, `kills`, `deaths`, last processed seq |
+| S→C | `shotFired` | Authoritative tracer endpoints and hit result |
+| S→C | `damage` | Attacker/target, amount, post-hit health, headshot flag, impact point |
+| S→C | `death` | Killer/victim names, headshot flag, relative respawn delay |
+| S→C | `respawn` | Player ID, authoritative spawn position, restored health |
 | S→C | `playerJoined` / `playerLeft` | Incremental room membership events |
 | C↔S | `ping` / `pong` | RTT estimation |
 
-All gameplay types live in `shared/net/protocol.ts`. JSON is the Phase 2 encoding; binary
+All gameplay types live in `shared/net/protocol.ts`. JSON is the current encoding; binary
 snapshots are a later optimization.
 
 ## 6. Server Architecture
@@ -188,10 +215,12 @@ snapshots are a later optimization.
 - Single Node.js process, in-memory room registry.
 - `/health` HTTP endpoint exposing uptime, player count, tick, and tick rate.
 - WebSocket server on a configurable port (`PORT`, default `8080`).
-- One implicit room for all connected sessions; room/match lifecycle is Phase 4.
+- One implicit room for all connected sessions; full match lifecycle is a later phase.
 - Rapier world with shared arena colliders and dynamic crates, stepped at 20 Hz.
 - Per-player kinematic capsule + character controller, validated input queue, and snapshot fan-out.
-- Server remains authoritative for movement and respawns; no database required initially.
+- Server remains authoritative for movement, health, damage, death, respawns, and the K/D scoreboard.
+- Hitscan resolution combines a Rapier environment raycast with lag-compensated capsule tests.
+- No database is required initially; scores live in memory for the session.
 
 ### 6.2 Scale path
 
@@ -310,10 +339,13 @@ checked first.
 
 - **Unit:** movement math, snapshot encoding/decoding, asset manifest validation, hash/version matching.
 - **Integration:** WS handshake, reconnect, room join/leave, sequenced input ack, snapshot fan-out.
+- **Combat:** invalid shot origins/sequences are dropped; 4 body shots or 2 headshots kill; shots are
+  rate-limited; death broadcasts; respawn restores 100 HP at a spawn point; K/D updates match events.
 - **Asset browser test:** download critical packs, confirm IndexedDB records + Cache API keys,
   verify cached GLB magic/parse, enter the lobby, reload, and confirm cache hits with no console errors.
 - **Headless simulation:** deterministic replay of input sequences.
-- **Browser smoke:** Playwright loads the client, checks WebGL canvas, no console errors.
+- **Browser smoke:** load the client, check the WebGL canvas, simulate pointer lock and firing, and
+  verify authoritative `shotFired` events, the death overlay, and respawn with no console errors.
 - **Manual playtests:** two clients in the same room verify remote interpolation, then 4v4 on LAN
   and simulated 100 ms latency.
 

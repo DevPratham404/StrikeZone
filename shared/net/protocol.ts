@@ -7,8 +7,11 @@ import { MAX_PITCH, SERVER_TICK_RATE } from "../movement";
 
 export { SERVER_TICK_RATE };
 
-/** Version 2 introduces authoritative movement, inputs, and snapshots. */
-export const PROTOCOL_VERSION = 2;
+/**
+ * Version 3 adds authoritative hitscan combat: shoot requests, shot/damage/
+ * death/respawn events, and health/score fields on player snapshots.
+ */
+export const PROTOCOL_VERSION = 3;
 
 export interface Vec3 {
   x: number;
@@ -57,6 +60,22 @@ export interface PlayerStateSnapshot {
   grounded: boolean;
   /** Highest input sequence incorporated into this state. */
   lastProcessedSeq: number;
+  health: number;
+  alive: boolean;
+  kills: number;
+  deaths: number;
+}
+
+/**
+ * Hitscan fire request. The client sends the camera origin/direction it aimed
+ * with plus its latest RTT so the server can rewind player history.
+ */
+export interface ShootMessage {
+  type: "shoot";
+  seq: number;
+  origin: Vec3;
+  direction: Vec3;
+  latencyMs: number;
 }
 
 export interface WelcomeMessage {
@@ -95,19 +114,62 @@ export interface PongMessage {
   serverTime: number;
 }
 
+/** Authoritative result of a shot, broadcast for tracers and feedback. */
+export interface ShotFiredMessage {
+  type: "shotFired";
+  shooterId: string;
+  origin: Vec3;
+  end: Vec3;
+  hitPlayerId: string | null;
+  headshot: boolean;
+}
+
+export interface DamageMessage {
+  type: "damage";
+  attackerId: string;
+  targetId: string;
+  amount: number;
+  /** Target health after applying this hit. */
+  health: number;
+  headshot: boolean;
+  point: Vec3;
+}
+
+export interface DeathMessage {
+  type: "death";
+  killerId: string | null;
+  killerName: string | null;
+  victimId: string;
+  victimName: string;
+  headshot: boolean;
+  /** Milliseconds the victim must wait before respawning. */
+  respawnInMs: number;
+}
+
+export interface RespawnMessage {
+  type: "respawn";
+  playerId: string;
+  position: Vec3;
+  health: number;
+}
+
 export interface ErrorMessage {
   type: "error";
   code: string;
   message: string;
 }
 
-export type ClientMessage = HelloMessage | PingMessage | InputMessage;
+export type ClientMessage = HelloMessage | PingMessage | InputMessage | ShootMessage;
 export type ServerMessage =
   | WelcomeMessage
   | SnapshotMessage
   | PlayerJoinedMessage
   | PlayerLeftMessage
   | PongMessage
+  | ShotFiredMessage
+  | DamageMessage
+  | DeathMessage
+  | RespawnMessage
   | ErrorMessage;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -116,6 +178,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
+}
+
+function isVec3(value: unknown): value is Vec3 {
+  return (
+    isRecord(value) &&
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.y) &&
+    isFiniteNumber(value.z)
+  );
+}
+
+function isShootMessage(value: Record<string, unknown>): value is ShootMessage & Record<string, unknown> {
+  return (
+    isFiniteNumber(value.seq) &&
+    Number.isInteger(value.seq) &&
+    (value.seq as number) >= 0 &&
+    isVec3(value.origin) &&
+    isVec3(value.direction) &&
+    isFiniteNumber(value.latencyMs) &&
+    (value.latencyMs as number) >= 0
+  );
 }
 
 function isInputMessage(value: Record<string, unknown>): value is InputMessage & Record<string, unknown> {
@@ -146,6 +229,8 @@ export function isClientMessage(value: unknown): value is ClientMessage {
       return isFiniteNumber(value.sentAt);
     case "input":
       return isInputMessage(value);
+    case "shoot":
+      return isShootMessage(value);
     default:
       return false;
   }

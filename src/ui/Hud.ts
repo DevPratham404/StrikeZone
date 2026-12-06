@@ -1,4 +1,6 @@
 import type { NetworkStatus } from "../network/NetworkClient";
+import type { PlayerStateSnapshot } from "../../shared/net/protocol";
+import { MAX_HEALTH } from "../../shared/combat";
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -23,9 +25,30 @@ export class Hud {
   private readonly statPos = element<HTMLElement>("stat-pos");
   private readonly statNet = element<HTMLElement>("stat-net");
   private readonly statPlayers = element<HTMLElement>("stat-players");
+  private readonly statKills = element<HTMLElement>("stat-kills");
+  private readonly statDeaths = element<HTMLElement>("stat-deaths");
+  private readonly healthValue = element<HTMLElement>("health-value");
+  private readonly healthFill = element<HTMLElement>("health-fill");
+  private readonly vitalsStatus = element<HTMLElement>("vitals-status");
+  private readonly hitmarker = element<HTMLDivElement>("hitmarker");
+  private readonly damageFlash = element<HTMLDivElement>("damage-flash");
+  private readonly scoreboardRows = element<HTMLDivElement>("scoreboard-rows");
+  private readonly scoreboardCount = element<HTMLElement>("scoreboard-count");
+  private readonly killfeed = element<HTMLDivElement>("killfeed");
+  private readonly combatBanner = element<HTMLDivElement>("combat-banner");
+  private readonly deathOverlay = element<HTMLDivElement>("death-overlay");
+  private readonly deathKiller = element<HTMLElement>("death-killer");
+  private readonly deathCountdown = element<HTMLElement>("death-countdown");
+  private readonly deathEyebrow = element<HTMLElement>("death-eyebrow");
 
   private playHandler: (() => void) | null = null;
   private ready = false;
+  private hitmarkerTimer = 0;
+  private damageTimer = 0;
+  private bannerTimer = 0;
+  private respawnTimer = 0;
+  private respawnDeadline = 0;
+  private scoreboardSignature = "";
 
   constructor() {
     this.deployButton.addEventListener("click", () => {
@@ -33,6 +56,8 @@ export class Hud {
         this.playHandler?.();
       }
     });
+    this.setHealth(MAX_HEALTH, true);
+    this.setScore(0, 0);
   }
 
   onPlayRequest(handler: () => void): void {
@@ -44,8 +69,8 @@ export class Hud {
     this.deployButton.disabled = false;
     this.deployLabel.textContent = "CLICK TO DEPLOY";
     this.bootStatus.dataset.state = "ready";
-    this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // ASSETS READY";
-    this.eyebrow.textContent = "ASSET BUILD // PHASE 3";
+    this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // COMBAT READY";
+    this.eyebrow.textContent = "COMBAT BUILD // PHASE 4";
   }
 
   setPlaying(): void {
@@ -63,7 +88,7 @@ export class Hud {
     this.deployLabel.textContent = "RESUME";
     this.eyebrow.textContent = "PAUSED // CLICK TO RETURN";
     this.bootStatus.dataset.state = "ready";
-    this.bootMessage.textContent = "POINTER LOCK RELEASED // SIMULATION PAUSED";
+    this.bootMessage.textContent = "POINTER LOCK RELEASED // INPUT PAUSED";
     this.overlay.focus?.();
   }
 
@@ -93,6 +118,141 @@ export class Hud {
     this.statPlayers.textContent = String(count);
   }
 
+  setHealth(health: number, alive: boolean): void {
+    const clamped = Math.max(0, Math.min(MAX_HEALTH, Math.round(health)));
+    this.healthValue.textContent = String(clamped);
+    this.healthFill.style.width = `${(clamped / MAX_HEALTH) * 100}%`;
+    this.healthFill.dataset.state =
+      clamped <= 25 ? "critical" : clamped <= 55 ? "wounded" : "healthy";
+    this.vitalsStatus.textContent = alive ? "LIVE" : "DOWN";
+    this.vitalsStatus.dataset.state = alive ? "live" : "down";
+  }
+
+  setScore(kills: number, deaths: number): void {
+    this.statKills.textContent = String(kills);
+    this.statDeaths.textContent = String(deaths);
+  }
+
+  setScoreboard(players: readonly PlayerStateSnapshot[], localPlayerId: string | null): void {
+    const ordered = [...players].sort(
+      (left, right) =>
+        right.kills - left.kills ||
+        left.deaths - right.deaths ||
+        left.displayName.localeCompare(right.displayName),
+    );
+    const signature = ordered
+      .map(
+        (player) =>
+          `${player.id}:${player.displayName}:${player.kills}:${player.deaths}:${player.alive}:${player.health}`,
+      )
+      .join("|");
+    if (signature === this.scoreboardSignature) {
+      return;
+    }
+    this.scoreboardSignature = signature;
+
+    this.scoreboardCount.textContent = `${ordered.length} PLAYER${ordered.length === 1 ? "" : "S"}`;
+    this.scoreboardRows.replaceChildren();
+    for (const player of ordered) {
+      const row = document.createElement("div");
+      row.className = "scoreboard-row";
+      if (player.id === localPlayerId) {
+        row.classList.add("is-self");
+      }
+      if (!player.alive) {
+        row.classList.add("is-dead");
+      }
+
+      const name = document.createElement("span");
+      name.className = "scoreboard-name";
+      name.textContent = player.displayName;
+
+      const score = document.createElement("span");
+      score.className = "scoreboard-score";
+      score.textContent = `${player.kills} / ${player.deaths}`;
+
+      const health = document.createElement("span");
+      health.className = "scoreboard-health";
+      health.textContent = player.alive ? String(player.health) : "—";
+
+      row.append(name, score, health);
+      this.scoreboardRows.append(row);
+    }
+  }
+
+  pushKillFeed(killerName: string | null, victimName: string, headshot: boolean): void {
+    const item = document.createElement("div");
+    item.className = "killfeed-item";
+
+    const killer = document.createElement("span");
+    killer.className = "killfeed-killer";
+    killer.textContent = killerName ?? "ARENA";
+
+    const weapon = document.createElement("span");
+    weapon.className = "killfeed-weapon";
+    weapon.textContent = headshot ? "HEADSHOT" : "AR-20";
+
+    const victim = document.createElement("span");
+    victim.className = "killfeed-victim";
+    victim.textContent = victimName;
+
+    item.append(killer, weapon, victim);
+    this.killfeed.prepend(item);
+    while (this.killfeed.childElementCount > 4) {
+      this.killfeed.lastElementChild?.remove();
+    }
+
+    window.setTimeout(() => {
+      item.classList.add("is-expiring");
+      window.setTimeout(() => item.remove(), 260);
+    }, 4200);
+  }
+
+  showHitmarker(headshot: boolean): void {
+    this.hitmarker.classList.toggle("is-headshot", headshot);
+    this.hitmarker.classList.remove("is-visible");
+    // Restart the CSS transition even for rapid consecutive hits.
+    void this.hitmarker.offsetWidth;
+    this.hitmarker.classList.add("is-visible");
+    window.clearTimeout(this.hitmarkerTimer);
+    this.hitmarkerTimer = window.setTimeout(() => {
+      this.hitmarker.classList.remove("is-visible");
+    }, 150);
+  }
+
+  flashDamage(): void {
+    this.damageFlash.classList.add("is-visible");
+    window.clearTimeout(this.damageTimer);
+    this.damageTimer = window.setTimeout(() => {
+      this.damageFlash.classList.remove("is-visible");
+    }, 260);
+  }
+
+  showKillBanner(victimName: string, headshot: boolean): void {
+    this.combatBanner.textContent = `${headshot ? "HEADSHOT // " : "ELIMINATED // "}${victimName}`;
+    this.combatBanner.classList.add("is-visible");
+    window.clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => {
+      this.combatBanner.classList.remove("is-visible");
+    }, 1400);
+  }
+
+  showDeath(killerName: string | null, respawnInMs: number, headshot: boolean): void {
+    this.deathEyebrow.textContent = headshot ? "HEADSHOT // ELIMINATED" : "ELIMINATED";
+    this.deathKiller.textContent = killerName ? `BY ${killerName}` : "BY THE ARENA";
+    this.respawnDeadline = performance.now() + Math.max(0, respawnInMs);
+    this.deathOverlay.hidden = false;
+    this.tickRespawn();
+    window.clearInterval(this.respawnTimer);
+    this.respawnTimer = window.setInterval(() => this.tickRespawn(), 100);
+  }
+
+  hideDeath(): void {
+    this.deathOverlay.hidden = true;
+    window.clearInterval(this.respawnTimer);
+    this.respawnTimer = 0;
+  }
+
   setFatal(message: string): void {
     this.ready = false;
     this.deployButton.disabled = true;
@@ -100,5 +260,10 @@ export class Hud {
     this.bootStatus.dataset.state = "error";
     this.bootMessage.textContent = message;
     this.eyebrow.textContent = "STARTUP FAILED";
+  }
+
+  private tickRespawn(): void {
+    const remaining = Math.max(0, this.respawnDeadline - performance.now());
+    this.deathCountdown.textContent = (remaining / 1000).toFixed(1);
   }
 }

@@ -2,12 +2,16 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d";
 import { InputController } from "./InputController";
 import { PhysicsWorld } from "./PhysicsWorld";
+import { WeaponSystem } from "./WeaponSystem";
 import type { AssetManager } from "./AssetManager";
 import type { Hud } from "../ui/Hud";
 import type { NetworkClient, WelcomeInfo } from "../network/NetworkClient";
 import type {
+  DamageMessage,
+  DeathMessage,
   InputCommand,
   PlayerStateSnapshot,
+  RespawnMessage,
   SnapshotMessage,
 } from "../../shared/net/protocol";
 import {
@@ -17,7 +21,6 @@ import {
   GROUND_STICK_VELOCITY,
   INTERPOLATION_DELAY_MS,
   JUMP_SPEED,
-  KILL_PLANE_Y,
   MAX_PENDING_INPUTS,
   MAX_PITCH,
   PLAYER_HALF_HEIGHT,
@@ -76,6 +79,7 @@ export class Game {
   private readonly input: InputController;
   private readonly dynamicProps: DynamicProp[] = [];
   private readonly weapon: THREE.Group;
+  private readonly weaponSystem: WeaponSystem;
   private readonly weaponBase = new THREE.Vector3(0.32, -0.36, -0.74);
   private readonly cameraTarget = new THREE.Vector3();
   private readonly correctionOffset = new THREE.Vector3();
@@ -107,6 +111,7 @@ export class Game {
   private clientTick = 0;
   private reportedPlayerCount = -1;
   private weaponAssetLoaded = false;
+  private alive = true;
 
   constructor(
     private readonly hud: Hud,
@@ -147,6 +152,16 @@ export class Game {
     this.weapon = this.buildWeaponViewModel();
     this.camera.add(this.weapon);
 
+    this.weaponSystem = new WeaponSystem({
+      scene: this.scene,
+      camera: this.camera,
+      weapon: this.weapon,
+      canvas,
+      getTargets: () => [...this.remotePlayers.values()].map((remote) => remote.group),
+      getLatencyMs: () => this.network.latencyMs,
+      onShoot: (shot) => this.network.sendShoot(shot),
+    });
+
     this.input = new InputController(canvas, (locked) => {
       if (locked) {
         this.hud.setPlaying();
@@ -167,6 +182,10 @@ export class Game {
         }
       },
       onPlayerLeft: (playerId) => this.removeRemote(playerId),
+      onShotFired: (event) => this.weaponSystem.spawnRemoteShot(event),
+      onDamage: (event) => this.handleDamage(event),
+      onDeath: (event) => this.handleDeath(event),
+      onRespawn: (event) => this.handleRespawn(event),
     });
   }
 
@@ -204,6 +223,8 @@ export class Game {
     cancelAnimationFrame(this.frameHandle);
     window.removeEventListener("resize", this.handleResize);
     this.input.dispose();
+    this.weaponSystem.dispose();
+    this.hud.hideDeath();
 
     for (const remote of this.remotePlayers.values()) {
       this.scene.remove(remote.group);
@@ -221,6 +242,7 @@ export class Game {
 
   private handleWelcome(info: WelcomeInfo): void {
     this.localPlayerId = info.playerId;
+    this.weaponSystem.setLocalPlayerId(info.playerId);
     this.pendingInputs.length = 0;
     this.inputSeq = 0;
     this.clientTick = 0;
@@ -243,12 +265,14 @@ export class Game {
     const self = info.players.find((player) => player.id === info.playerId);
     if (self) {
       this.pendingSpawn = self;
+      this.applySelfState(self);
       if (this.playerBody) {
         this.teleportLocalPlayer(self.position);
         this.pendingSpawn = null;
       }
     }
 
+    this.hud.setScoreboard(info.players, info.playerId);
     this.updatePlayerCount();
   }
 
@@ -275,7 +299,58 @@ export class Game {
       }
     }
 
+    const self = snapshot.players.find((player) => player.id === this.localPlayerId);
+    if (self) {
+      this.applySelfState(self);
+    }
+    this.hud.setScoreboard(snapshot.players, this.localPlayerId);
     this.updatePlayerCount();
+  }
+
+  private applySelfState(self: PlayerStateSnapshot): void {
+    this.alive = self.alive;
+    this.hud.setHealth(self.health, self.alive);
+    this.hud.setScore(self.kills, self.deaths);
+  }
+
+  private handleDamage(event: DamageMessage): void {
+    if (event.targetId === this.localPlayerId) {
+      this.hud.setHealth(event.health, event.health > 0);
+      this.hud.flashDamage();
+    }
+
+    if (event.attackerId === this.localPlayerId && event.targetId !== this.localPlayerId) {
+      this.hud.showHitmarker(event.headshot);
+    }
+  }
+
+  private handleDeath(event: DeathMessage): void {
+    this.hud.pushKillFeed(event.killerName, event.victimName, event.headshot);
+
+    if (event.victimId === this.localPlayerId) {
+      this.alive = false;
+      this.hud.setHealth(0, false);
+      this.hud.showDeath(event.killerName, event.respawnInMs, event.headshot);
+    }
+
+    if (event.killerId === this.localPlayerId) {
+      this.hud.showKillBanner(event.victimName, event.headshot);
+    }
+  }
+
+  private handleRespawn(event: RespawnMessage): void {
+    if (event.playerId !== this.localPlayerId) {
+      return;
+    }
+
+    this.alive = true;
+    this.verticalVelocity = 0;
+    this.grounded = false;
+    this.teleportLocalPlayer(event.position);
+    this.weaponSystem.reset();
+    this.weaponSystem.setEnabled(false);
+    this.hud.setHealth(event.health, true);
+    this.hud.hideDeath();
   }
 
   private updatePlayerCount(): void {
@@ -1000,26 +1075,6 @@ export class Game {
     }
   }
 
-  private respawn(): void {
-    if (!this.playerBody) {
-      return;
-    }
-    this.playerBody.setTranslation(
-      {
-        x: RESPAWN_POSITION.x,
-        y: RESPAWN_POSITION.y,
-        z: RESPAWN_POSITION.z,
-      },
-      true,
-    );
-    this.verticalVelocity = 0;
-    this.grounded = false;
-    this.pendingInputs.length = 0;
-    this.correctionOffset.set(0, 0, 0);
-    this.updateCameraTarget();
-    this.camera.position.copy(this.cameraTarget);
-  }
-
   private updateCameraTarget(): void {
     if (!this.playerBody) {
       return;
@@ -1047,21 +1102,24 @@ export class Game {
     }
 
     const input = this.buildInput();
-    this.predict(input);
+    // Dead players still send sequenced input so the server can ack their
+    // sequence, but movement/jump flags are neutralised.
+    const sentInput: InputCommand = this.alive
+      ? input
+      : { ...input, forward: 0, right: 0, sprint: false, jump: false };
 
-    this.pendingInputs.push(input);
+    if (this.alive) {
+      this.predict(input);
+    }
+
+    this.pendingInputs.push(sentInput);
     if (this.pendingInputs.length > MAX_PENDING_INPUTS) {
       this.pendingInputs.shift();
     }
 
-    this.network.sendInput(input);
+    this.network.sendInput(sentInput);
     this.physics.step();
     this.syncDynamicProps();
-
-    if (this.playerBody && this.playerBody.translation().y < KILL_PLANE_Y) {
-      this.respawn();
-    }
-
     this.updateCameraTarget();
   }
 
@@ -1097,6 +1155,8 @@ export class Game {
       this.camera.position.lerp(this.cameraTarget, follow);
     }
     this.camera.rotation.set(this.input.pitch, this.input.yaw, 0, "YXZ");
+    this.weaponSystem.setEnabled(this.alive && this.input.isLocked && this.ready);
+    this.weaponSystem.update(now, frameDelta);
     this.correctionOffset.multiplyScalar(Math.exp(-frameDelta * RECONCILE_SMOOTHING));
 
     if (this.fpsElapsed >= 0.5) {

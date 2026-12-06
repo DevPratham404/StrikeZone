@@ -1,6 +1,6 @@
 # StrikeZone — Project Overview
 
-> **Status:** Phase 3 — Asset Delivery System
+> **Status:** Phase 4 — Combat, Damage & Health Sync
 > **Repository:** https://github.com/DevPratham404/StrikeZone.git
 > **Last updated:** 2026-12-06
 
@@ -131,9 +131,11 @@ manifest and a two-tier storage strategy:
 
 ## 9. Current Milestone
 
-**Phase 0 — Foundation.** Establish repository conventions, architecture records, task tracking,
-and a running Vite + Three.js + Rapier development shell. Multiplayer and actual gameplay systems
-follow in Phase 1.
+**Phase 4 — Combat, Damage & Health Sync.** The client now fires a server-validated hitscan
+rifle with muzzle flash, tracers, recoil, and hit markers. The 20 Hz authoritative server owns
+health, damage, headshots, death, and respawns, keeps ~1 s of player history for lag compensation,
+and broadcasts a live K/D scoreboard. Next up: Team Deathmatch rules, presentation polish,
+performance, and deployment.
 
 ## 10. Related Documents
 

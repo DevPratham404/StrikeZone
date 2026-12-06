@@ -3,8 +3,13 @@ import {
   type ClientMessage,
   type InputCommand,
   type InputMessage,
+  type DamageMessage,
+  type DeathMessage,
   type PlayerStateSnapshot,
+  type RespawnMessage,
   type ServerMessage,
+  type ShootMessage,
+  type ShotFiredMessage,
   type SnapshotMessage,
   type WelcomeMessage,
 } from "../../shared/net/protocol";
@@ -30,6 +35,10 @@ export interface GameplayHandlers {
   onSnapshot?: (snapshot: SnapshotMessage) => void;
   onPlayerJoined?: (player: PlayerStateSnapshot) => void;
   onPlayerLeft?: (playerId: string) => void;
+  onShotFired?: (event: ShotFiredMessage) => void;
+  onDamage?: (event: DamageMessage) => void;
+  onDeath?: (event: DeathMessage) => void;
+  onRespawn?: (event: RespawnMessage) => void;
 }
 
 export class NetworkClient {
@@ -66,6 +75,10 @@ export class NetworkClient {
     return this.socket?.readyState === WebSocket.OPEN;
   }
 
+  get latencyMs(): number | null {
+    return this.rttMs;
+  }
+
   /** Register gameplay callbacks once the Game instance exists. */
   setGameplayHandlers(handlers: GameplayHandlers): void {
     this.handlers = handlers;
@@ -89,6 +102,11 @@ export class NetworkClient {
   /** Send one sequenced fixed-step command to the authoritative server. */
   sendInput(input: InputCommand): void {
     this.send({ type: "input", ...input });
+  }
+
+  /** Send a hitscan shot for authoritative validation. */
+  sendShoot(shoot: Omit<ShootMessage, "type">): void {
+    this.send({ type: "shoot", ...shoot });
   }
 
   dispose(): void {
@@ -143,6 +161,18 @@ export class NetworkClient {
         break;
       case "playerLeft":
         this.handlers.onPlayerLeft?.(message.playerId);
+        break;
+      case "shotFired":
+        this.handlers.onShotFired?.(message);
+        break;
+      case "damage":
+        this.handlers.onDamage?.(message);
+        break;
+      case "death":
+        this.handlers.onDeath?.(message);
+        break;
+      case "respawn":
+        this.handlers.onRespawn?.(message);
         break;
       case "pong": {
         const rtt = Math.max(0, Date.now() - message.sentAt);

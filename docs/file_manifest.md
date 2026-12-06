@@ -39,12 +39,15 @@ strikeZone/
 │  │  └─ protocol.ts
 │  ├─ world/
 │  │  └─ arena.ts
+│  ├─ combat.ts
 │  └─ movement.ts
 ├─ src/
 │  ├─ core/
+│  │  ├─ AssetManager.ts
 │  │  ├─ Game.ts
 │  │  ├─ InputController.ts
-│  │  └─ PhysicsWorld.ts
+│  │  ├─ PhysicsWorld.ts
+│  │  └─ WeaponSystem.ts
 │  ├─ network/
 │  │  └─ NetworkClient.ts
 │  ├─ ui/
@@ -91,30 +94,32 @@ strikeZone/
 | `main.ts` | Active | Bootstraps HUD, network client, and game; handles fatal startup errors. |
 | `styles.css` | Active | Menu, HUD, topology grid, deployment overlay, and responsive styles. |
 | `vite-env.d.ts` | Active | Vite client type reference. |
-| `core/Game.ts` | Active | Renderer, scene, loop, arena, prediction/reconciliation, remote interpolation, HUD stats. |
+| `core/Game.ts` | Active | Renderer, scene, loop, arena, prediction/reconciliation, remote interpolation, combat/HUD wiring. |
 | `core/InputController.ts` | Active | Pointer Lock, mouse look, keyboard state, jump buffering. |
 | `core/PhysicsWorld.ts` | Active | Rapier WASM world creation, shared 20 Hz timestep, static/dynamic box helpers. |
-| `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, handshake, RTT ping, sequenced input send, snapshot/join/leave callbacks. |
-| `ui/Hud.ts` | Active | DOM overlay state, deploy/pause actions, network, player count, and debug stats. |
+| `core/WeaponSystem.ts` | Active | First-person hitscan cadence, recoil, muzzle flash/light, local and remote tracers, shoot send. |
+| `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, handshake, RTT ping, input/shoot send, snapshot and combat callbacks. |
+| `ui/Hud.ts` | Active | Overlay/deploy state, network/stats, health bar, K/D, scoreboard, kill feed, hit markers, death overlay. |
 | `ui/DownloadLobby.ts` | Active | Pack manifest cards, streamed critical/optional downloads, verification and entry gating. |
 | `core/AssetManager.ts` | Active | Versioned manifest, IndexedDB metadata, Cache API binaries, SHA-256 verification, cached GLTF parsing. |
-| `game/` | Planned | Weapons, damage, match state, and gameplay-specific modules. |
-| `shared/` (client view) | Planned | Client-side helpers for shared movement constants when netcode lands. |
+| `game/` | Planned | Future weapons, match state, and broader gameplay modules. |
+| `shared/` (client view) | Active | Client imports movement/combat/arena definitions directly from `shared/`. |
 
 ## Server (`server/`)
 
 | Path | Status | Purpose |
 |---|---|---|
-| `src/index.ts` | Active | HTTP `/health`, WebSocket `/ws`, 20 Hz authoritative Rapier loop, input queue, snapshots, join/leave, graceful shutdown. |
+| `src/index.ts` | Active | HTTP `/health`, WebSocket `/ws`, 20 Hz Rapier loop, input queue, authoritative combat, lag compensation, respawns, scores, shutdown. |
 | `src/rooms/` | Planned | Match/room lifecycle and team assignment. |
-| `src/net/` | Planned | Binary snapshot encoding, lag compensation, rate limits. |
+| `src/net/` | Planned | Binary snapshot encoding and per-socket rate limits. |
 
 ## Shared (`shared/`)
 
 | Path | Status | Purpose |
 |---|---|---|
-| `net/protocol.ts` | Active | Protocol v2, 20 Hz tick rate, hello/input/snapshot/join/leave types, message validation. |
+| `net/protocol.ts` | Active | Protocol v3: hello/input/shoot, snapshot health/score fields, shot/damage/death/respawn, validation. |
 | `movement.ts` | Active | Shared movement constants, wish-direction math, tick/interpolation tuning. |
+| `combat.ts` | Active | Health/damage/fire-rate constants, direction normalisation, ray/capsule hits, headshot math. |
 | `world/arena.ts` | Active | Canonical spawn points, static collider boxes, and dynamic crate layout. |
 | `math.ts` | Planned | Fixed-point/vector helpers for deterministic netcode where needed. |
 

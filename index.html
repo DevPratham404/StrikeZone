@@ -35,6 +35,25 @@
           <span></span><span></span><span></span><span></span>
         </div>
 
+        <div id="hitmarker" class="hitmarker" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+
+        <div class="scoreboard" id="scoreboard" aria-hidden="true">
+          <div class="scoreboard-head">
+            <span>SCOREBOARD</span>
+            <span id="scoreboard-count">1 PLAYER</span>
+          </div>
+          <div class="scoreboard-labels">
+            <span>PLAYER</span><span>K / D</span><span>HP</span>
+          </div>
+          <div id="scoreboard-rows" class="scoreboard-rows"></div>
+        </div>
+
+        <div id="killfeed" class="killfeed" aria-live="polite"></div>
+
+        <div id="combat-banner" class="combat-banner" aria-live="polite"></div>
+
         <div class="stat-block" id="stats">
           <div class="stat-row"><span>FPS</span><strong id="stat-fps">--</strong></div>
           <div class="stat-row"><span>POS</span><strong id="stat-pos">--, --, --</strong></div>
@@ -42,11 +61,40 @@
           <div class="stat-row"><span>PLAYERS</span><strong id="stat-players">1</strong></div>
         </div>
 
+        <div class="vitals" id="vitals">
+          <div class="vitals-head">
+            <span>VITALS</span>
+            <span id="vitals-status" data-state="live">LIVE</span>
+          </div>
+          <div class="health-readout">
+            <strong id="health-value">100</strong><span>HP</span>
+          </div>
+          <div class="health-bar"><span id="health-fill"></span></div>
+          <div class="vitals-score">
+            <span>KILLS <strong id="stat-kills">0</strong></span>
+            <span>DEATHS <strong id="stat-deaths">0</strong></span>
+          </div>
+        </div>
+
         <div class="hints" id="hints">
           <span><kbd>WASD</kbd> MOVE</span>
           <span><kbd>SHIFT</kbd> SPRINT</span>
           <span><kbd>SPACE</kbd> JUMP</span>
+          <span><kbd>MOUSE1</kbd> FIRE</span>
           <span><kbd>ESC</kbd> PAUSE</span>
+        </div>
+      </div>
+
+      <div id="damage-flash" class="damage-flash" aria-hidden="true"></div>
+
+      <div id="death-overlay" class="death-overlay" hidden>
+        <div class="death-card">
+          <p class="eyebrow" id="death-eyebrow">ELIMINATED</p>
+          <h2>YOU ARE <span>DOWN</span></h2>
+          <p id="death-killer" class="death-killer">BY THE ARENA</p>
+          <p class="death-respawn">
+            RESPAWNING IN <strong id="death-countdown">3.0</strong>s
+          </p>
         </div>
       </div>
 
@@ -57,7 +105,7 @@
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"></span>
             <span class="brand-name">STRIKE<span>ZONE</span></span>
-            <span class="brand-tag">PHASE 3</span>
+            <span class="brand-tag">PHASE 4</span>
           </div>
           <div class="lobby-build">
             <span>BUILD</span>
@@ -129,17 +177,18 @@
       <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
         <div class="overlay-grid" aria-hidden="true"></div>
         <section class="overlay-card">
-          <p class="eyebrow" id="overlay-eyebrow">ASSET BUILD // PHASE 3</p>
+          <p class="eyebrow" id="overlay-eyebrow">COMBAT BUILD // PHASE 4</p>
           <h1 id="overlay-title">STRIKE<span>ZONE</span></h1>
           <p class="lede">
-            A browser-native 3D arena shooter. Fast movement, clean silhouettes, zero installs.
-            Packs stream once, verify locally, and load instantly from device storage.
+            A browser-native 3D arena shooter. Hitscan fire, authoritative damage, fast respawns,
+            and clean silhouettes — zero installs, instant matches.
           </p>
 
           <div class="controls-grid">
             <div><kbd>WASD</kbd><span>Move</span></div>
             <div><kbd>SHIFT</kbd><span>Sprint</span></div>
             <div><kbd>SPACE</kbd><span>Jump</span></div>
+            <div><kbd>MOUSE1</kbd><span>Fire</span></div>
             <div><kbd>MOUSE</kbd><span>Look</span></div>
           </div>
 
