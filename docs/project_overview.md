@@ -1,6 +1,6 @@
 # StrikeZone — Project Overview
 
-> **Status:** Phase 4 — Combat, Damage & Health Sync
+> **Status:** Phase 5 — Audio & Match State Machine
 > **Repository:** https://github.com/DevPratham404/StrikeZone.git
 > **Last updated:** 2026-12-06
 

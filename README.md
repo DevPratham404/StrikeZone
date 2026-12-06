@@ -2,7 +2,7 @@
 
 Browser-native 3D multiplayer FPS. Built with Vite, TypeScript, Three.js, Rapier, and a Node.js WebSocket server.
 
-> **Status:** Phase 4 combat. Server-authoritative hitscan, health/damage, death and respawn, and a live K/D scoreboard on top of the Phase 3 asset pipeline.
+> **Status:** Phase 5 audio & match state. Procedural Web Audio (HRTF spatial gunfire, impacts, footsteps, hit markers, respawn cues) + authoritative match rounds (Warmup/Active/Round Over), frag limit, round timer, and round-over scoreboard.
 
 ## Quick Start
 
@@ -78,7 +78,7 @@ strikeZone/
 - [Task Backlog](docs/tasks.md)
 - [Bug Tracker](docs/bug_tracker.md)
 
-## Current Phase 4 Build
+## Current Phase 5 Build
 
 - Pointer-lock FPS camera with WASD, sprint, jump, and gravity.
 - Rapier kinematic character controller with collision, autostep, and snap-to-ground.
@@ -93,7 +93,16 @@ strikeZone/
 - 100 HP, 25 body / 50 headshot damage, death events, and 3 s respawns with safer spawn selection.
 - Live K/D scoreboard, health bar, kill feed, hit markers, damage flash, kill banner, and a death
   overlay with respawn countdown.
-- Protocol v3 with `shoot`, `shotFired`, `damage`, `death`, `respawn`, and combat snapshot fields.
+- **Procedural Web Audio API sound manager** (`SoundManager.ts`) with HRTF spatial panning for
+  local/remote gunfire, bullet impacts (headshot-distinct), footstep clicks, hit markers, and
+  respawn cues — zero external audio files, all synthesized at runtime.
+- **Authoritative match state machine** (`MatchManager.ts`) with `WARMUP` (10 s), `ACTIVE` (3 min,
+  15 frag limit), and `ROUND_OVER` (8 s) phases; winner detection, auto round reset, and score
+  clearing.
+- Protocol v4 with `MatchStateSnapshot` (`phase`, `roundNumber`, `timeRemainingMs`, `fragLimit`,
+  `winnerId`, `winnerName`) embedded in `welcome` and `snapshot` messages.
+- HUD: top-center match banner showing round, phase, timer, frag limit; round-over overlay with
+  winner name and top-6 standings; local player highlighted.
 - FF/BGMI-style download lobby with pack sizes, streamed progress, speed, and verification states.
 - `/version.json` manifest validated client-side; SHA-256 verified before anything is cached.
 - IndexedDB metadata + Cache API binaries under `strikezone-assets`, with memory fallback.
@@ -109,7 +118,8 @@ strikeZone/
 3. **Phase 2** — authoritative rooms, prediction, reconciliation, snapshots. ✅
 4. **Phase 3** — versioned IndexedDB + Cache API asset delivery. ✅
 5. **Phase 4** — hitscan combat, authoritative damage, respawn, K/D scoreboard. ✅
-6. **Phase 5** — presentation, Team Deathmatch, performance, security, deploy.
+6. **Phase 5** — procedural Web Audio (spatial gunfire, impacts, footsteps, hit markers, respawn cues) + authoritative match rounds (Warmup/Active/Round Over, frag limit, timer, round-over scoreboard) ✅
+7. **Phase 6** — presentation, Team Deathmatch, performance, security, deploy.
 
 ## License
 

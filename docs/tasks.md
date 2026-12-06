@@ -13,7 +13,7 @@
 | 2 | Multiplayer vertical slice | In Progress |
 | 3 | Asset delivery system | Completed |
 | 4 | Combat, damage & health sync | Completed |
-| 5 | Presentation, performance & hardening | Todo |
+| 5 | Audio & match state machine | In Progress |
 
 ---
 
