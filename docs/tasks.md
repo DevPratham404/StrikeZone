@@ -1,0 +1,112 @@
+# StrikeZone — Task Backlog
+
+> Status values: `Todo`, `In Progress`, `Blocked`, `Completed`.
+> Update this file when a task changes state. Keep tasks small enough to finish in one session.
+> **Last updated:** 2026-12-06
+
+## Progress Summary
+
+| Phase | Focus | State |
+|---|---|---|
+| 0 | Foundation & tooling | In Progress |
+| 1 | Single-player movement sandbox | In Progress |
+| 2 | Multiplayer vertical slice | Todo |
+| 3 | Asset delivery system | Todo |
+| 4 | Core gameplay & match loop | Todo |
+| 5 | Presentation, performance & hardening | Todo |
+
+---
+
+## Phase 0 — Foundation & Tooling
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 0.1 | Initialize repository and link GitHub remote | Completed | `main`, origin configured |
+| 0.2 | Write project overview and core loop | Completed | `docs/project_overview.md` |
+| 0.3 | Write architecture and stack decisions | Completed | `docs/architecture.md`, ADRs |
+| 0.4 | Create file manifest, task backlog, bug tracker | Completed | Living docs |
+| 0.5 | Scaffold Vite + TypeScript project | Completed | Root app, build verified |
+| 0.6 | Install and initialize Three.js renderer shell | Completed | Graybox arena + lighting |
+| 0.7 | Install and initialize Rapier WASM | Completed | Native WASM, fixed-step world |
+| 0.8 | Add shared protocol + WebSocket liveness server | Completed | Health, welcome, tick, RTT ping |
+| 0.9 | Add linting, formatting, and test runner | Todo | ESLint, Prettier, Vitest |
+| 0.10 | Add CI (typecheck + build) | Todo | GitHub Actions |
+| 0.11 | Initial commit and push instructions | Completed | Local commit created; push pending |
+
+## Phase 1 — Single-Player Movement Sandbox
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 1.1 | Implement pointer-lock mouse look | Completed | Basic sensitivity fixed; options later |
+| 1.2 | Implement WASD, jump, crouch, slide movement | In Progress | Walk/sprint/jump/gravity done; crouch/slide pending |
+| 1.3 | Build graybox arena with collision | Completed | Initial cover, pillars, dynamic crates |
+| 1.4 | Add Rapier character controller | Completed | Kinematic capsule, autostep, snap-to-ground |
+| 1.5 | Add debug overlay (FPS, position, velocity) | In Progress | FPS/position/net shown; velocity pending |
+| 1.6 | Tune movement feel with playtests | Todo | Document values |
+
+## Phase 2 — Multiplayer Vertical Slice
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 2.1 | Room manager and player join/leave | Todo | In-memory |
+| 2.2 | Sequenced input messages and server tick loop | Todo | 30 Hz |
+| 2.3 | Snapshot serialization and client interpolation | Todo | Start JSON, then binary |
+| 2.4 | Client prediction + reconciliation | Todo | Ring buffer |
+| 2.5 | Remote player rendering and nameplates | Todo | |
+| 2.6 | Reconnect and disconnect UX | Todo | |
+| 2.7 | Latency/loss simulation playtest | Todo | 100 ms, 1% loss |
+
+## Phase 3 — Asset Delivery System
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 3.1 | Define versioned asset manifest schema | Todo | Hash + priority |
+| 3.2 | Implement IndexedDB metadata store | Todo | `strikezone-assets` |
+| 3.3 | Implement Cache API binary store | Todo | `strikezone-v1` |
+| 3.4 | Hash verification + resumable/retry downloads | Todo | |
+| 3.5 | Background prefetch with progress UI | Todo | Critical vs optional |
+| 3.6 | Eviction and quota fallback | Todo | LRU optional assets |
+| 3.7 | Wire GLB/texture loading through asset manager | Todo | |
+
+## Phase 4 — Core Gameplay & Match Loop
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 4.1 | Weapon definitions and fire-rate controller | Todo | Rifle + shotgun |
+| 4.2 | Server-side hitscan validation and damage | Todo | Rewind hitboxes |
+| 4.3 | Health, death, respawn, spawn safety | Todo | |
+| 4.4 | Team Deathmatch scoring and timer | Todo | 4v4 / 6v6 |
+| 4.5 | Match state machine and scoreboard | Todo | |
+| 4.6 | Round/match events and HUD feedback | Todo | Hit markers, kill feed |
+| 4.7 | Basic bot warm-up (optional) | Todo | Not a launch requirement |
+
+## Phase 5 — Presentation, Performance & Hardening
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 5.1 | Replace graybox with production arena art | Todo | glTF pipeline |
+| 5.2 | Audio: footsteps, gunfire, spatial cues | Todo | |
+| 5.3 | Post-processing and quality presets | Todo | |
+| 5.4 | Performance profiling and budget enforcement | Todo | |
+| 5.5 | Rate limiting, input validation, origin checks | Todo | |
+| 5.6 | Playwright smoke tests + CI | Todo | |
+| 5.7 | Deployment: static CDN + game server | Todo | |
+| 5.8 | Privacy, logging, and abuse policy | Todo | |
+
+---
+
+## Blocked / Needs Decision
+
+| Item | Waiting on | Owner |
+|---|---|---|
+| Character controller model | Rapier kinematic vs. dynamic spike | Engineering |
+| Asset pipeline (Draco/KTX2) | Phase 3 scope | Art + Engineering |
+| Final hosting/region strategy | Phase 5 | Product |
+
+## Definition of Done (per task)
+
+- Code matches surrounding conventions and is typechecked.
+- Relevant docs/manifest updated.
+- No new console errors or build warnings.
+- Tested at the appropriate level (unit, integration, or manual).
+- Committed as one atomic change with a conventional message.
