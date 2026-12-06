@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="StrikeZone — a browser-native 3D multiplayer first-person shooter."
+    />
+    <meta name="theme-color" content="#080b10" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>StrikeZone // Pre-Alpha</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="StrikeZone game viewport"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+
+      <div class="hud" id="hud">
+        <header class="topbar">
+          <div class="brand" id="brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <span class="brand-name">STRIKE<span>ZONE</span></span>
+            <span class="brand-tag">PRE-ALPHA</span>
+          </div>
+
+          <div class="net-pill" id="net-pill" data-state="connecting">
+            <span class="net-dot" aria-hidden="true"></span>
+            <span id="net-label">CONNECTING</span>
+            <span class="net-rtt" id="net-rtt"></span>
+          </div>
+        </header>
+
+        <div id="crosshair" class="crosshair" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+
+        <div class="stat-block" id="stats">
+          <div class="stat-row"><span>FPS</span><strong id="stat-fps">--</strong></div>
+          <div class="stat-row"><span>POS</span><strong id="stat-pos">--, --, --</strong></div>
+          <div class="stat-row"><span>NET</span><strong id="stat-net">--</strong></div>
+        </div>
+
+        <div class="hints" id="hints">
+          <span><kbd>WASD</kbd> MOVE</span>
+          <span><kbd>SHIFT</kbd> SPRINT</span>
+          <span><kbd>SPACE</kbd> JUMP</span>
+          <span><kbd>ESC</kbd> PAUSE</span>
+        </div>
+      </div>
+
+      <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <div class="overlay-grid" aria-hidden="true"></div>
+        <section class="overlay-card">
+          <p class="eyebrow" id="overlay-eyebrow">FOUNDATION BUILD // PHASE 0</p>
+          <h1 id="overlay-title">STRIKE<span>ZONE</span></h1>
+          <p class="lede">
+            A browser-native 3D arena shooter. Fast movement, clean silhouettes, zero installs.
+            This build validates the renderer, physics, and realtime transport.
+          </p>
+
+          <div class="controls-grid">
+            <div><kbd>WASD</kbd><span>Move</span></div>
+            <div><kbd>SHIFT</kbd><span>Sprint</span></div>
+            <div><kbd>SPACE</kbd><span>Jump</span></div>
+            <div><kbd>MOUSE</kbd><span>Look</span></div>
+          </div>
+
+          <button id="deploy-button" class="deploy-button" type="button" disabled>
+            <span id="deploy-label">INITIALIZING</span>
+            <span class="button-sheen" aria-hidden="true"></span>
+          </button>
+
+          <div class="boot-status" id="boot-status" data-state="loading">
+            <span class="boot-dot" aria-hidden="true"></span>
+            <span id="boot-message">Loading Three.js and Rapier…</span>
+          </div>
+
+          <p class="fine-print">
+            Desktop keyboard + mouse · WebGL 2 required · No account needed
+          </p>
+        </section>
+
+        <footer class="overlay-footer">
+          <span>STRIKEZONE // INTERNAL BUILD</span>
+          <span>© 2026</span>
+        </footer>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

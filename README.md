@@ -1,0 +1,93 @@
+# StrikeZone
+
+Browser-native 3D multiplayer FPS. Built with Vite, TypeScript, Three.js, Rapier, and a Node.js WebSocket server.
+
+> **Status:** Phase 0 foundation / movement sandbox. Netcode and combat are next.
+
+## Quick Start
+
+Requirements: Node.js 22+ and npm 10+.
+
+```bash
+git clone https://github.com/DevPratham404/StrikeZone.git
+cd StrikeZone
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. The WebSocket server runs at <http://localhost:8080>; Vite proxies `/ws` in development.
+
+### Commands
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Run Vite and the WebSocket server together |
+| `npm run dev:client` | Client only |
+| `npm run dev:server` | Game server only |
+| `npm run typecheck` | TypeScript check without emitting |
+| `npm run build` | Typecheck and build the client to `dist/` |
+| `npm run preview` | Preview the production client build |
+| `npm run server` | Run the server once with `tsx` |
+
+### Environment
+
+Copy `.env.example` to `.env` if you need overrides. In development, leave `VITE_WS_URL`
+unset so the client uses the Vite proxy at `/ws`.
+
+## Controls
+
+- `WASD` — move
+- `Shift` — sprint
+- `Space` — jump
+- `Mouse` — look
+- `Esc` — release pointer lock / pause
+- Click **Deploy** — enter the arena
+
+## Project Structure
+
+```text
+strikeZone/
+├─ docs/                  # Project memory: architecture, ADRs, tasks, bugs
+├─ public/                # Static assets (favicon, future game assets)
+├─ server/src/            # Node.js WebSocket liveness server
+├─ shared/net/            # Protocol types shared by client and server
+├─ src/
+│  ├─ core/               # Game loop, input, physics, rendering
+│  ├─ network/            # WebSocket client + reconnect/ping
+│  ├─ ui/                 # DOM HUD and menu state
+│  ├─ main.ts             # Browser entry point
+│  └─ styles.css          # HUD / menu visuals
+├─ index.html
+├─ vite.config.ts
+└─ tsconfig.json
+```
+
+## Documentation
+
+- [Project Overview](docs/project_overview.md)
+- [Architecture](docs/architecture.md)
+- [File Manifest](docs/file_manifest.md)
+- [Decision Records](docs/decisions.md)
+- [Task Backlog](docs/tasks.md)
+- [Bug Tracker](docs/bug_tracker.md)
+
+## Current Foundation Build
+
+- Pointer-lock FPS camera with WASD, sprint, jump, and gravity.
+- Rapier kinematic character controller with collision, autostep, and snap-to-ground.
+- Graybox arena with static cover, dynamic crates, lighting, and a first-person weapon shell.
+- WebSocket connection status, reconnect, RTT ping, and one-second server heartbeat.
+- Vite production build with Rapier's WASM served as a separate, cacheable asset.
+
+## Roadmap Snapshot
+
+1. **Phase 0** — repository, docs, tooling, running foundation shell.
+2. **Phase 1** — movement tuning, arena iteration, debug tools.
+3. **Phase 2** — authoritative rooms, prediction, reconciliation, snapshots.
+4. **Phase 3** — versioned IndexedDB + Cache API asset delivery.
+5. **Phase 4** — weapons, damage, respawn, Team Deathmatch.
+6. **Phase 5** — presentation, performance, security, deploy.
+
+## License
+
+All rights reserved unless a license is added later.
