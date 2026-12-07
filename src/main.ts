@@ -16,7 +16,12 @@ network.connect();
 let game: Game | null = null;
 
 const lobby = new DownloadLobby(assets, {
-  onEnter: () => game?.refreshCachedAssets(),
+  onEnter: (roomId) => {
+    if (roomId) {
+      network.joinRoom(roomId);
+    }
+    game?.refreshCachedAssets();
+  },
 });
 
 async function bootstrapGame(): Promise<void> {

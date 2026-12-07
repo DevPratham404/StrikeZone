@@ -2,7 +2,7 @@
 
 Browser-native 3D multiplayer FPS. Built with Vite, TypeScript, Three.js, Rapier, and a Node.js WebSocket server.
 
-> **Status:** Phase 5 audio & match state. Procedural Web Audio (HRTF spatial gunfire, impacts, footsteps, hit markers, respawn cues) + authoritative match rounds (Warmup/Active/Round Over), frag limit, round timer, and round-over scoreboard.
+> **Status:** Phase 5 audio, match state & multi-room lobby. Procedural Web Audio (HRTF spatial gunfire, impacts, footsteps, hit markers, respawn cues) + authoritative match rounds (Warmup/Active/Round Over), frag limit, round timer, and a room selector showing live player counts and timers.
 
 ## Quick Start
 
@@ -101,6 +101,10 @@ strikeZone/
   clearing.
 - Protocol v4 with `MatchStateSnapshot` (`phase`, `roundNumber`, `timeRemainingMs`, `fragLimit`,
   `winnerId`, `winnerName`) embedded in `welcome` and `snapshot` messages.
+- **Multi-room server**: every room owns an isolated Rapier world, player set, and match state;
+  sockets are routed only after `hello`. `GET /rooms` lists live player counts, phase, round, and
+  timer. The lobby shows selectable room cards before deploy.
+- Protocol v5 adds optional `roomId` to `hello`, `roomId`/`roomName` to `welcome`, and `RoomSummary`.
 - HUD: top-center match banner showing round, phase, timer, frag limit; round-over overlay with
   winner name and top-6 standings; local player highlighted.
 - FF/BGMI-style download lobby with pack sizes, streamed progress, speed, and verification states.

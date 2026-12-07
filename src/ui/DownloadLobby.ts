@@ -5,6 +5,7 @@ import {
   type AssetProgressStatus,
   AssetManager,
 } from "../core/AssetManager";
+import type { RoomSummary } from "../../shared/net/protocol";
 
 const KIND_LABELS: Record<AssetManifestEntry["kind"], string> = {
   map: "MAP",
@@ -40,7 +41,23 @@ interface PackCard {
 }
 
 export interface DownloadLobbyOptions {
-  onEnter?: () => void;
+  onEnter?: (roomId?: string) => void;
+}
+
+function roomsUrl(): string {
+  const configured = import.meta.env.VITE_WS_URL as string | undefined;
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      url.protocol = url.protocol === "wss:" ? "https:" : "http:";
+      url.pathname = "/rooms";
+      url.search = "";
+      return url.toString();
+    } catch {
+      // Fall through to the same-origin proxy.
+    }
+  }
+  return "/rooms";
 }
 
 function element<T extends HTMLElement>(id: string): T {
@@ -86,6 +103,8 @@ export class DownloadLobby {
   private readonly errorText = element<HTMLParagraphElement>("lobby-error");
   private readonly packCount = element<HTMLElement>("lobby-pack-count");
   private readonly packList = element<HTMLDivElement>("lobby-pack-list");
+  private readonly roomList = element<HTMLDivElement>("lobby-room-list");
+  private readonly roomRefresh = element<HTMLElement>("lobby-room-refresh");
 
   private manifest: AssetManifest | null = null;
   private readonly states = new Map<string, AssetViewState>();
@@ -101,6 +120,12 @@ export class DownloadLobby {
   private lastSampleAt = 0;
   private transferRate = 0;
   private updateHandle = 0;
+
+  private rooms: RoomSummary[] = [];
+  private selectedRoomId: string | null = null;
+  private roomsPollTimer: number | null = null;
+  private roomsBusy = false;
+  private roomsSignature = "";
 
   constructor(
     private readonly assets: AssetManager,
@@ -118,6 +143,7 @@ export class DownloadLobby {
     }
     this.starting = true;
     this.showLobby();
+    this.startRoomPolling();
 
     try {
       const manifest = await this.assets.init();
@@ -145,6 +171,10 @@ export class DownloadLobby {
       cancelAnimationFrame(this.updateHandle);
       this.updateHandle = 0;
     }
+    if (this.roomsPollTimer !== null) {
+      window.clearInterval(this.roomsPollTimer);
+      this.roomsPollTimer = null;
+    }
     this.enterButton.removeEventListener("click", this.handleEnter);
     this.optionalButton.removeEventListener("click", this.handleOptional);
     this.retryButton.removeEventListener("click", this.handleRetry);
@@ -155,11 +185,11 @@ export class DownloadLobby {
   // -------------------------------------------------------------------------
 
   private handleEnter = (): void => {
-    if (!this.criticalReady) {
+    if (!this.criticalReady || !this.selectedRoomId) {
       return;
     }
     this.hideLobby();
-    this.options.onEnter?.();
+    this.options.onEnter?.(this.selectedRoomId);
 
     // Optional/high-detail packs continue in the background.
     window.setTimeout(() => {
@@ -190,6 +220,138 @@ export class DownloadLobby {
       void this.downloadOptional();
     }
   };
+
+  // -------------------------------------------------------------------------
+  // Rooms
+  // -------------------------------------------------------------------------
+
+  private startRoomPolling(): void {
+    if (this.roomsPollTimer !== null) {
+      return;
+    }
+    void this.refreshRooms();
+    this.roomsPollTimer = window.setInterval(() => {
+      void this.refreshRooms();
+    }, 3000);
+  }
+
+  private async refreshRooms(): Promise<void> {
+    if (this.roomsBusy) {
+      return;
+    }
+    this.roomsBusy = true;
+    try {
+      const response = await fetch(roomsUrl(), { cache: "no-store" });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = (await response.json()) as { rooms?: RoomSummary[] };
+      const rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      this.roomRefresh.textContent = "LIVE";
+      this.roomRefresh.dataset.state = "live";
+      this.applyRooms(rooms);
+    } catch (error) {
+      console.warn("[lobby] Room listing failed", error);
+      this.roomRefresh.textContent = "OFFLINE";
+      this.roomRefresh.dataset.state = "offline";
+      if (this.rooms.length === 0) {
+        this.roomList.replaceChildren();
+        const empty = document.createElement("p");
+        empty.className = "room-empty";
+        empty.textContent = "ROOM LIST UNAVAILABLE — RETRYING";
+        this.roomList.append(empty);
+      }
+    } finally {
+      this.roomsBusy = false;
+    }
+  }
+
+  private applyRooms(rooms: RoomSummary[]): void {
+    this.rooms = rooms;
+
+    const selectedStillValid = rooms.some(
+      (room) => room.id === this.selectedRoomId && room.players < room.maxPlayers,
+    );
+    if (!selectedStillValid) {
+      const available = rooms.find((room) => room.players < room.maxPlayers);
+      this.selectedRoomId = available?.id ?? rooms[0]?.id ?? null;
+    }
+
+    const signature = rooms
+      .map(
+        (room) =>
+          `${room.id}:${room.players}:${room.maxPlayers}:${room.phase}:${room.roundNumber}:${Math.ceil(room.timeRemainingMs / 1000)}`,
+      )
+      .concat(this.selectedRoomId ?? "")
+      .join("|");
+    if (signature !== this.roomsSignature) {
+      this.roomsSignature = signature;
+      this.renderRooms(rooms);
+    }
+    this.updateEnterAvailability();
+  }
+
+  private renderRooms(rooms: RoomSummary[]): void {
+    this.roomList.replaceChildren();
+    if (rooms.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "room-empty";
+      empty.textContent = "NO ACTIVE ROOMS — WAITING FOR SERVER";
+      this.roomList.append(empty);
+      return;
+    }
+
+    for (const room of rooms) {
+      const full = room.players >= room.maxPlayers;
+      const selected = room.id === this.selectedRoomId;
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "room-card";
+      card.dataset.roomId = room.id;
+      card.dataset.phase = room.phase;
+      card.setAttribute("role", "option");
+      card.setAttribute("aria-selected", selected ? "true" : "false");
+      card.classList.toggle("is-selected", selected);
+      card.disabled = full;
+
+      const name = document.createElement("span");
+      name.className = "room-name";
+      name.textContent = room.name;
+
+      const meta = document.createElement("span");
+      meta.className = "room-meta";
+      const totalSeconds = Math.ceil(room.timeRemainingMs / 1000);
+      const minutes = Math.floor(totalSeconds / 60);
+      const seconds = totalSeconds % 60;
+      const clock = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+      meta.textContent = full
+        ? `FULL // ${room.players}/${room.maxPlayers}`
+        : `${room.players}/${room.maxPlayers} PLAYERS // ${room.phase.replace("_", " ")} ${clock}`;
+
+      card.append(name, meta);
+      card.addEventListener("click", () => {
+        if (full) {
+          return;
+        }
+        this.selectedRoomId = room.id;
+        this.roomsSignature = "";
+        this.applyRooms(this.rooms);
+      });
+      this.roomList.append(card);
+    }
+  }
+
+  private updateEnterAvailability(): void {
+    if (!this.criticalReady) {
+      // The download flow owns the "preparing"/"retry" button states.
+      return;
+    }
+    const selected = this.rooms.find((room) => room.id === this.selectedRoomId);
+    const ready = Boolean(selected && selected.players < selected.maxPlayers);
+    this.enterButton.disabled = !ready;
+    this.enterButton.textContent = ready ? "ENTER ROOM" : "WAITING FOR A ROOM";
+  }
 
   // -------------------------------------------------------------------------
   // Manifest + downloads
@@ -345,8 +507,7 @@ export class DownloadLobby {
       this.optionalButton.disabled = true;
     } else {
       this.status.textContent = "CRITICAL PACKS READY";
-      this.enterButton.disabled = false;
-      this.enterButton.textContent = "ENTER LOBBY";
+      this.updateEnterAvailability();
       this.optionalButton.disabled =
         this.optionalStarted ||
         !this.manifest.assets.some((asset) => asset.priority === "optional");

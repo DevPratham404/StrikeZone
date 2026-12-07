@@ -14,6 +14,9 @@ export default defineConfig({
         target: "ws://127.0.0.1:8080",
         ws: true,
       },
+      "/rooms": {
+        target: "http://127.0.0.1:8080",
+      },
     },
   },
   preview: {
@@ -21,6 +24,9 @@ export default defineConfig({
       "/ws": {
         target: "ws://127.0.0.1:8080",
         ws: true,
+      },
+      "/rooms": {
+        target: "http://127.0.0.1:8080",
       },
     },
   },

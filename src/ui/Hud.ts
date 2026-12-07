@@ -24,6 +24,7 @@ export class Hud {
   private readonly statFps = element<HTMLElement>("stat-fps");
   private readonly statPos = element<HTMLElement>("stat-pos");
   private readonly matchBanner = element<HTMLDivElement>("match-banner");
+  private readonly matchRoom = element<HTMLSpanElement>("match-room");
   private readonly matchRound = element<HTMLSpanElement>("match-round");
   private readonly matchPhase = element<HTMLSpanElement>("match-phase");
   private readonly matchTimer = element<HTMLElement>("match-timer");
@@ -80,7 +81,7 @@ export class Hud {
     this.deployLabel.textContent = "CLICK TO DEPLOY";
     this.bootStatus.dataset.state = "ready";
     this.bootMessage.textContent = "RENDERER + RAPIER ONLINE // COMBAT READY";
-    this.eyebrow.textContent = "COMBAT BUILD // PHASE 4";
+    this.eyebrow.textContent = "COMBAT BUILD // PHASE 5";
   }
 
   setPlaying(): void {
@@ -126,6 +127,10 @@ export class Hud {
 
   setPlayerCount(count: number): void {
     this.statPlayers.textContent = String(count);
+  }
+
+  setRoomName(name: string): void {
+    this.matchRoom.textContent = name;
   }
 
   setHealth(health: number, alive: boolean): void {

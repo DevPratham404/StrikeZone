@@ -8,10 +8,14 @@ import { MAX_PITCH, SERVER_TICK_RATE } from "../movement";
 export { SERVER_TICK_RATE };
 
 /**
- * Version 4 adds match state machine (WARMUP, ACTIVE, ROUND_OVER), round timer,
- * frag limit, and winner tracking on welcome/snapshot messages.
+ * Version 5 adds multi-room support: clients request a room in `hello`, the
+ * server replies with the assigned `roomId`/`roomName`, and the lobby can list
+ * active rooms and their player counts.
+ *
+ * Version 4 added the match state machine (WARMUP, ACTIVE, ROUND_OVER), round
+ * timer, frag limit, and winner tracking on welcome/snapshot messages.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export type MatchPhase = "WARMUP" | "ACTIVE" | "ROUND_OVER";
 
@@ -24,6 +28,17 @@ export interface MatchStateSnapshot {
   winnerName: string | null;
 }
 
+/** Public room listing returned by `GET /rooms` and shown in the lobby. */
+export interface RoomSummary {
+  id: string;
+  name: string;
+  players: number;
+  maxPlayers: number;
+  phase: MatchPhase;
+  roundNumber: number;
+  timeRemainingMs: number;
+}
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -34,6 +49,8 @@ export interface HelloMessage {
   type: "hello";
   protocolVersion: number;
   displayName?: string;
+  /** Requested room; when omitted the server assigns the best available room. */
+  roomId?: string;
 }
 
 export interface PingMessage {
@@ -94,6 +111,8 @@ export interface WelcomeMessage {
   protocolVersion: number;
   playerId: string;
   displayName: string;
+  roomId: string;
+  roomName: string;
   serverTickRate: number;
   serverTime: number;
   tick: number;
@@ -237,7 +256,10 @@ export function isClientMessage(value: unknown): value is ClientMessage {
 
   switch (value.type) {
     case "hello":
-      return isFiniteNumber(value.protocolVersion);
+      return (
+        isFiniteNumber(value.protocolVersion) &&
+        (value.roomId === undefined || typeof value.roomId === "string")
+      );
     case "ping":
       return isFiniteNumber(value.sentAt);
     case "input":

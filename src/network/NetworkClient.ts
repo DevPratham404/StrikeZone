@@ -5,6 +5,7 @@ import {
   type InputMessage,
   type DamageMessage,
   type DeathMessage,
+  type MatchStateSnapshot,
   type PlayerStateSnapshot,
   type RespawnMessage,
   type ServerMessage,
@@ -19,10 +20,13 @@ export type NetworkStatus = "connecting" | "online" | "offline";
 export interface WelcomeInfo {
   playerId: string;
   displayName: string;
+  roomId: string;
+  roomName: string;
   serverTickRate: number;
   serverTime: number;
   tick: number;
   players: PlayerStateSnapshot[];
+  match: MatchStateSnapshot;
 }
 
 export interface NetworkClientOptions {
@@ -50,6 +54,7 @@ export class NetworkClient {
   private rttMs: number | null = null;
   private disposed = false;
   private localPlayerId: string | null = null;
+  private requestedRoomId: string | null = null;
   private latestSnapshot: SnapshotMessage | null = null;
   private handlers: GameplayHandlers = {};
 
@@ -65,6 +70,25 @@ export class NetworkClient {
 
   get playerId(): string | null {
     return this.localPlayerId;
+  }
+
+  get roomId(): string | null {
+    return this.requestedRoomId;
+  }
+
+  /**
+   * Join a room. The socket may already be connected (the client opens one
+   * eagerly at startup) but no player is created until `hello` names a room.
+   */
+  joinRoom(roomId?: string): void {
+    this.requestedRoomId = roomId ?? null;
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      this.sendHello();
+      return;
+    }
+    if (!this.socket) {
+      this.connect();
+    }
   }
 
   get snapshot(): SnapshotMessage | null {
@@ -127,12 +151,19 @@ export class NetworkClient {
   private handleOpen = (): void => {
     this.reconnectAttempts = 0;
     this.emitStatus("online");
+    if (this.requestedRoomId) {
+      this.sendHello();
+    }
+    this.startPing();
+  };
+
+  private sendHello(): void {
     this.send({
       type: "hello",
       protocolVersion: PROTOCOL_VERSION,
+      roomId: this.requestedRoomId ?? undefined,
     });
-    this.startPing();
-  };
+  }
 
   private handleMessage = (event: MessageEvent<string>): void => {
     let message: ServerMessage;
@@ -193,10 +224,13 @@ export class NetworkClient {
     return {
       playerId: message.playerId,
       displayName: message.displayName,
+      roomId: message.roomId,
+      roomName: message.roomName,
       serverTickRate: message.serverTickRate,
       serverTime: message.serverTime,
       tick: message.tick,
       players: message.players,
+      match: message.match,
     };
   }
 

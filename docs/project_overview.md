@@ -1,6 +1,6 @@
 # StrikeZone — Project Overview
 
-> **Status:** Phase 5 — Audio & Match State Machine
+> **Status:** Phase 5 — Audio, Match State & Multi-Room Lobby
 > **Repository:** https://github.com/DevPratham404/StrikeZone.git
 > **Last updated:** 2026-12-06
 

@@ -25,6 +25,7 @@
           </div>
 
           <div class="match-banner" id="match-banner" data-phase="WARMUP">
+            <span class="match-room" id="match-room">ARENA</span>
             <span class="match-round" id="match-round">R1</span>
             <span class="match-phase" id="match-phase">WARMUP</span>
             <strong class="match-timer" id="match-timer">00:10</strong>
@@ -123,7 +124,7 @@
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"></span>
             <span class="brand-name">STRIKE<span>ZONE</span></span>
-            <span class="brand-tag">PHASE 4</span>
+            <span class="brand-tag">PHASE 5</span>
           </div>
           <div class="lobby-build">
             <span>BUILD</span>
@@ -133,12 +134,27 @@
 
         <main class="lobby-main">
           <section class="lobby-hero">
-            <p class="eyebrow">ASSET DELIVERY // PHASE 3</p>
+            <p class="eyebrow">ASSET DELIVERY // PHASE 5</p>
             <h2 id="lobby-title">PREPARING <span>STRIKEZONE</span></h2>
             <p class="lobby-lede">
               Required packs stream once, verify with SHA-256, and stay on this device for instant
               future matches. Optional audio continues downloading in the background.
             </p>
+
+            <div class="lobby-rooms">
+              <div class="lobby-rooms-head">
+                <span class="eyebrow">ACTIVE ROOMS</span>
+                <span id="lobby-room-refresh">LIVE</span>
+              </div>
+              <div
+                id="lobby-room-list"
+                class="room-list"
+                role="listbox"
+                aria-label="Active rooms"
+              >
+                <p class="room-empty">SCANNING FOR ROOMS…</p>
+              </div>
+            </div>
 
             <div class="lobby-meter">
               <div class="lobby-meter-head">
@@ -195,7 +211,7 @@
       <div id="start-overlay" class="start-overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
         <div class="overlay-grid" aria-hidden="true"></div>
         <section class="overlay-card">
-          <p class="eyebrow" id="overlay-eyebrow">COMBAT BUILD // PHASE 4</p>
+          <p class="eyebrow" id="overlay-eyebrow">COMBAT BUILD // PHASE 5</p>
           <h1 id="overlay-title">STRIKE<span>ZONE</span></h1>
           <p class="lede">
             A browser-native 3D arena shooter. Hitscan fire, authoritative damage, fast respawns,

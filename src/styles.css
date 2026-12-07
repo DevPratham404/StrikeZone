@@ -1097,6 +1097,106 @@ kbd {
   letter-spacing: 0.13em;
 }
 
+.lobby-rooms {
+  max-width: 500px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: rgba(7, 11, 16, 0.72);
+}
+
+.lobby-rooms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lobby-rooms-head .eyebrow {
+  margin: 0;
+}
+
+#lobby-room-refresh {
+  color: #6ee7b7;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.14em;
+}
+
+#lobby-room-refresh[data-state="offline"] {
+  color: #f87171;
+}
+
+.room-list {
+  display: grid;
+  gap: 7px;
+  max-height: 168px;
+  margin-top: 10px;
+  overflow: auto;
+}
+
+.room-empty {
+  margin: 0;
+  color: #7a8898;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+}
+
+.room-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border: 1px solid rgba(167, 184, 204, 0.16);
+  background: rgba(255, 255, 255, 0.018);
+  color: #cbd5e1;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.room-card:hover:not(:disabled) {
+  border-color: rgba(255, 107, 44, 0.5);
+  background: rgba(255, 107, 44, 0.06);
+}
+
+.room-card.is-selected {
+  border-color: rgba(255, 107, 44, 0.7);
+  background: rgba(255, 107, 44, 0.1);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.room-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.room-name {
+  color: #f8fafc;
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.room-meta {
+  color: #93a4b6;
+  font-family: var(--font-mono);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.room-card[data-phase="ACTIVE"] .room-meta {
+  color: #6ee7b7;
+}
+
+.room-card[data-phase="ROUND_OVER"] .room-meta {
+  color: #fca5a5;
+}
+
 .lobby-packs {
   max-height: min(66vh, 620px);
   overflow: auto;
@@ -1469,6 +1569,12 @@ kbd {
 
 .match-banner[data-phase="ROUND_OVER"] .match-phase {
   color: #f87171;
+}
+
+.match-room {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.12em;
 }
 
 .match-round,

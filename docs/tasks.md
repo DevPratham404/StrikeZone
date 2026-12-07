@@ -2,7 +2,7 @@
 
 > Status values: `Todo`, `In Progress`, `Blocked`, `Completed`.
 > Update this file when a task changes state. Keep tasks small enough to finish in one session.
-> **Last updated:** 2026-12-06
+> **Last updated:** 2026-12-07
 
 ## Progress Summary
 
@@ -13,7 +13,7 @@
 | 2 | Multiplayer vertical slice | In Progress |
 | 3 | Asset delivery system | Completed |
 | 4 | Combat, damage & health sync | Completed |
-| 5 | Audio & match state machine | In Progress |
+| 5 | Audio, match state & multi-room lobby | In Progress |
 
 ---
 
@@ -94,8 +94,9 @@
 | 5.6 | Playwright smoke tests + CI | Todo | |
 | 5.7 | Deployment: static CDN + game server | Todo | |
 | 5.8 | Privacy, logging, and abuse policy | Todo | |
-| 5.9 | Team Deathmatch scoring and timer | Todo | 4v4 / 6v6, moved from Phase 4 |
-| 5.10 | Full match state machine | Completed | `server/src/match/MatchManager.ts` (`WARMUP`, `ACTIVE`, `ROUND_OVER`), protocol v4 |
+| 5.9 | Team Deathmatch scoring and timer | Todo | 4v4 / 6v6 teams; free-for-all frag timer already live |
+| 5.10 | Full match state machine | Completed | `server/src/match/MatchManager.ts` (`WARMUP`, `ACTIVE`, `ROUND_OVER`), protocol v5 |
+| 5.11 | Multi-room server + lobby room selection | Completed | `server/src/room/Room.ts`, `/rooms` endpoint, lobby room cards with player counts/phase/timer |
 
 ---
 

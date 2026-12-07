@@ -1,7 +1,7 @@
 # StrikeZone — Architecture
 
-> **Status:** Phase 5 audio & match state machine implemented; update this document as implementation lands.
-> **Last updated:** 2026-12-06
+> **Status:** Phase 5 audio, match state machine, and multi-room lobby implemented; update this document as implementation lands.
+> **Last updated:** 2026-12-07
 
 ## 1. Design Goals
 
@@ -189,15 +189,15 @@ jitter-free remote motion over ordered-but-variable WebSocket delivery.
 - Client hit markers, damage flash, kill banner, and kill feed are driven by authoritative
   `damage`/`death` events, never by the local raycast.
 
-### 5.7 Message types (Phase 4, protocol v3)
+### 5.7 Message types (Phase 5, protocol v5)
 
 | Direction | Type | Purpose |
 |---|---|---|
-| C→S | `hello` | Protocol version and optional display name |
-| S→C | `welcome` | Player ID, room players, tick rate, server time |
+| C→S | `hello` | Protocol version, optional display name, optional requested `roomId` |
+| S→C | `welcome` | Player ID, assigned `roomId`/`roomName`, room players, tick rate, server time, match state |
 | C→S | `input` | Sequenced movement command (axes, sprint, jump, yaw, pitch) |
 | C→S | `shoot` | Hitscan shot: sequence, origin, direction, reported RTT |
-| S→C | `snapshot` | Player states plus `health`, `alive`, `kills`, `deaths`, last processed seq |
+| S→C | `snapshot` | Player states plus `health`, `alive`, `kills`, `deaths`, last processed seq, match state |
 | S→C | `shotFired` | Authoritative tracer endpoints and hit result |
 | S→C | `damage` | Attacker/target, amount, post-hit health, headshot flag, impact point |
 | S→C | `death` | Killer/victim names, headshot flag, relative respawn delay |
@@ -212,11 +212,15 @@ snapshots are a later optimization.
 
 ### 6.1 MVP
 
-- Single Node.js process, in-memory room registry.
-- `/health` HTTP endpoint exposing uptime, player count, tick, and tick rate.
+- Single Node.js process, in-memory room registry (`alpha`, `bravo` at startup).
+- `/health` HTTP endpoint exposing uptime, player counts, tick rate, and room summaries.
+- `/rooms` HTTP endpoint returning `RoomSummary[]` for the lobby directory.
 - WebSocket server on a configurable port (`PORT`, default `8080`).
-- One implicit room for all connected sessions; full match lifecycle is a later phase.
-- Rapier world with shared arena colliders and dynamic crates, stepped at 20 Hz.
+- Each room owns an isolated Rapier world, player set, spawn cursor, and `MatchManager`; the
+  transport layer routes sockets to a room only after `hello`.
+- Optional `roomId` in `hello` selects a room; missing/full requests fall back to the
+  least-populated room with space.
+- Rapier world per room with shared arena colliders and dynamic crates, stepped at 20 Hz.
 - Per-player kinematic capsule + character controller, validated input queue, and snapshot fan-out.
 - Server remains authoritative for movement, health, damage, death, respawns, and the K/D scoreboard.
 - Hitscan resolution combines a Rapier environment raycast with lag-compensated capsule tests.

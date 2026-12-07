@@ -344,3 +344,25 @@ appear. Older clients are rejected at `hello` rather than silently mis-parsing c
 **Consequences:**
 - Zero-latency audio feedback on first user gesture with accurate 3D directional cues for remote gunfire and impacts.
 - Every client stays synchronized with the server's match phase, countdown timer, and end-of-round winner summary.
+
+---
+
+## ADR-0014 — One Rapier World Per Room with an HTTP Room Directory
+
+**Status:** Accepted
+
+**Context:** Phase 5 requires visible active rooms, per-room player counts, and round timers in the lobby. The original server kept a single implicit world, so multiple matches could not run concurrently and clients could not choose where to play.
+
+**Decision:**
+- Extract all per-match state into `server/src/room/Room.ts`: its own Rapier `World`, player map, collider handles, spawn cursor, input queue, combat resolution, and `MatchManager`.
+- Keep `server/src/index.ts` as a transport router. It owns the HTTP server, the WebSocket server, the fixed 20 Hz loop over every room, and a socket→`{ room, playerId }` map.
+- Defer player creation until `hello`. `HelloMessage` gains an optional `roomId`; `WelcomeMessage` echoes the assigned `roomId`/`roomName` so the client always knows where it landed (requests for a missing or full room fall back to the least-populated room).
+- Add `GET /rooms` returning `RoomSummary[]` (`id`, `name`, `players`, `maxPlayers`, `phase`, `roundNumber`, `timeRemainingMs`), and include the same summaries in `/health`. `/rooms` is proxied by Vite in dev and preview.
+- The lobby polls `/rooms` every 3 s, renders selectable room cards, and passes the chosen `roomId` to `NetworkClient.joinRoom()`. The client remembers the room across reconnects.
+- Bump the protocol to v5.
+
+**Consequences:**
+- Rooms are fully isolated simulations; a match reset, lag-compensation history, or player disconnect in one room cannot affect another.
+- Clients can pick a room from live player counts and phase/timer information before deploying.
+- The router stays small as rooms are added; horizontal scaling can later map rooms to separate processes or machines without changing the client contract.
+- Room roster is currently a fixed in-process list (`alpha`, `bravo`); dynamic room creation and matchmaking remain future work.

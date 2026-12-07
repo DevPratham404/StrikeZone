@@ -285,6 +285,8 @@ export class Game {
     }
 
     this.hud.setScoreboard(info.players, info.playerId);
+    this.hud.setRoomName(info.roomName);
+    this.hud.setMatchState(info.match, info.players, info.playerId);
     this.updatePlayerCount();
   }
 

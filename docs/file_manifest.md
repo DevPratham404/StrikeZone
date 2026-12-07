@@ -99,9 +99,9 @@ strikeZone/
 | `core/PhysicsWorld.ts` | Active | Rapier WASM world creation, shared 20 Hz timestep, static/dynamic box helpers. |
 | `core/SoundManager.ts` | Active | Procedural Web Audio API sound effects and 3D HRTF spatial panning. |
 | `core/WeaponSystem.ts` | Active | First-person hitscan cadence, recoil, muzzle flash/light, local and remote tracers, shoot send. |
-| `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, handshake, RTT ping, input/shoot send, snapshot and combat callbacks. |
-| `ui/Hud.ts` | Active | Overlay/deploy state, network/stats, health bar, K/D, scoreboard, kill feed, hit markers, death overlay. |
-| `ui/DownloadLobby.ts` | Active | Pack manifest cards, streamed critical/optional downloads, verification and entry gating. |
+| `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, deferred room join, handshake, RTT ping, input/shoot send, snapshot and combat callbacks. |
+| `ui/Hud.ts` | Active | Overlay/deploy state, network/stats, health bar, K/D, scoreboard, kill feed, hit markers, death overlay, match banner, round-over board, room name. |
+| `ui/DownloadLobby.ts` | Active | Pack manifest cards, streamed critical/optional downloads, live room selector, verification and entry gating. |
 | `core/AssetManager.ts` | Active | Versioned manifest, IndexedDB metadata, Cache API binaries, SHA-256 verification, cached GLTF parsing. |
 | `game/` | Planned | Future weapons, match state, and broader gameplay modules. |
 | `shared/` (client view) | Active | Client imports movement/combat/arena definitions directly from `shared/`. |
@@ -110,16 +110,17 @@ strikeZone/
 
 | Path | Status | Purpose |
 |---|---|---|
-| `src/index.ts` | Active | HTTP `/health`, WebSocket `/ws`, 20 Hz Rapier loop, input queue, authoritative combat, lag compensation, respawns, scores, shutdown. |
+| `src/index.ts` | Active | HTTP `/health` + `/rooms`, WebSocket `/ws`, socket→room routing, fixed 20 Hz loop over all rooms, shutdown. |
+| `src/room/Room.ts` | Active | One isolated match: Rapier world, players, input queue, authoritative combat, lag compensation, respawns, scores, `MatchManager`. |
 | `src/match/MatchManager.ts` | Active | Match state machine (`WARMUP`, `ACTIVE`, `ROUND_OVER`), round timer, frag limit, winner detection. |
-| `src/rooms/` | Planned | Match/room lifecycle and team assignment. |
+| `src/rooms/` | Planned | Dynamic room creation, matchmaking, and team assignment. |
 | `src/net/` | Planned | Binary snapshot encoding and per-socket rate limits. |
 
 ## Shared (`shared/`)
 
 | Path | Status | Purpose |
 |---|---|---|
-| `net/protocol.ts` | Active | Protocol v3: hello/input/shoot, snapshot health/score fields, shot/damage/death/respawn, validation. |
+| `net/protocol.ts` | Active | Protocol v5: hello with optional `roomId`, room-aware welcome, match snapshots, input/shoot, shot/damage/death/respawn, validation. |
 | `movement.ts` | Active | Shared movement constants, wish-direction math, tick/interpolation tuning. |
 | `combat.ts` | Active | Health/damage/fire-rate constants, direction normalisation, ray/capsule hits, headshot math. |
 | `world/arena.ts` | Active | Canonical spawn points, static collider boxes, and dynamic crate layout. |
