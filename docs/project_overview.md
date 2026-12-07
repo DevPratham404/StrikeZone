@@ -1,8 +1,8 @@
 # StrikeZone — Project Overview
 
-> **Status:** Phase 5 — Audio, Match State & Multi-Room Lobby
+> **Status:** Phase 6 — Blender MCP Asset Pipeline
 > **Repository:** https://github.com/DevPratham404/StrikeZone.git
-> **Last updated:** 2026-12-06
+> **Last updated:** 2026-12-07
 
 ## 1. Vision
 
@@ -80,6 +80,8 @@ manifest and a two-tier storage strategy:
   exponential backoff.
 - The game can start with "essential" assets and swap in higher-detail versions when ready.
 - Cache invalidation is hash/version driven, never based on filenames alone.
+- Phase 6 GLBs are Draco-compressed and decoded same-origin from `public/draco/`, with shading baked
+  into vertex colours to avoid a texture download pass.
 
 ## 6. System Map
 
@@ -131,11 +133,12 @@ manifest and a two-tier storage strategy:
 
 ## 9. Current Milestone
 
-**Phase 4 — Combat, Damage & Health Sync.** The client now fires a server-validated hitscan
-rifle with muzzle flash, tracers, recoil, and hit markers. The 20 Hz authoritative server owns
-health, damage, headshots, death, and respawns, keeps ~1 s of player history for lag compensation,
-and broadcasts a live K/D scoreboard. Next up: Team Deathmatch rules, presentation polish,
-performance, and deployment.
+**Phase 6 — Blender MCP Asset Pipeline.** The project now generates its low-poly arena props
+(concrete barrier, steel crate, metal ramp, concrete pillar) and the AR-20 Mk II rifle from
+reviewable Python builders in `scripts/blender/`. Every asset is a separate Draco-compressed GLB
+with baked vertex colours and a hard 5,000-triangle budget; `scripts/update-assets.mjs` validates
+the files and rewrites the SHA-256 manifest so the client picks them up. Next up: in-map dressing
+and collision authoring, Team Deathmatch rules, presentation polish, performance, and deployment.
 
 ## 10. Related Documents
 

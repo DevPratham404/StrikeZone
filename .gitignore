@@ -24,6 +24,10 @@ pnpm-debug.log*
 .idea/
 .DS_Store
 
+# Python
+__pycache__/
+*.pyc
+
 # Test output
 coverage/
 playwright-report/

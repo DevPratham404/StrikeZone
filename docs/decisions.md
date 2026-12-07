@@ -366,3 +366,27 @@ appear. Older clients are rejected at `hello` rather than silently mis-parsing c
 - Clients can pick a room from live player counts and phase/timer information before deploying.
 - The router stays small as rooms are added; horizontal scaling can later map rooms to separate processes or machines without changing the client contract.
 - Room roster is currently a fixed in-process list (`alpha`, `bravo`); dynamic room creation and matchmaking remain future work.
+
+---
+
+## ADR-0015 — Blender MCP Asset Pipeline with Draco + Vertex Colours
+
+**Status:** Accepted
+
+**Context:** Phase 6 needs a repeatable way to produce stylized low-poly arena props and a replacement rifle viewmodel, keep each asset under a web-friendly triangle budget, and refresh the hash-based manifest without hand-editing `public/version.json`. Blender is available through the MCP addon and can also run headless.
+
+**Decision:**
+- Author assets as Python builders under `scripts/blender/`: `sz_common.py` (primitives, palette, vertex-colour baking, export), `generate_arena_kit.py` (barrier, crate, ramp, pillar), `generate_rifle_v2.py`, and `generate_all.py`.
+- Generate through the Blender MCP addon (or `npm run assets:blender`, which resolves the Blender binary and runs `--background --factory-startup --python`).
+- Export each asset as a separate Draco-compressed GLB with `KHR_draco_mesh_compression` (level 6), using glTF Y-up so Blender +Y forward becomes glTF -Z.
+- Bake shading into a `Col` per-corner byte-colour layer instead of textures: a height/top-face gradient plus subtle sine variation approximates ambient occlusion and keeps draw setup trivial.
+- Enforce the **< 5 000 triangles** budget inside the exporter and again when scanning GLBs.
+- Add `scripts/update-assets.mjs` to recursively scan `public/assets/`, validate GLBs, compute SHA-256 and sizes, and rewrite `public/version.json`. Human metadata lives in `scripts/asset-metadata.json`; unknown files default to `optional`; legacy files can be marked `ignore`.
+- Serve the Three.js Draco decoder from `public/draco/` and configure `AssetManager`'s `DRACOLoader` with `${BASE_URL}draco/`, keeping loading same-origin and offline-friendly.
+
+**Consequences:**
+- Assets are reproducible and reviewable as code; changing a dimension or colour is a diff, not a binary blob edit.
+- The triangle budget and vertex colours keep download and GPU cost low with no texture compression step yet.
+- The manifest can never drift from the bytes on disk: `npm run assets:check` fails if it is stale.
+- The pipeline is Blender-version sensitive (tested on Blender 5.1.2 with the glTF exporter's Draco library); the exporter raises early if the budget or export options change.
+- Textures, normal maps, LODs, and automated GLB visual regression checks remain future work.

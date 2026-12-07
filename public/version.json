@@ -1,8 +1,56 @@
 {
   "schemaVersion": 1,
-  "buildId": "2026-12-06.phase3",
-  "generatedAt": "2026-12-06T04:42:50.419Z",
+  "buildId": "2026-12-07.phase6",
+  "generatedAt": "2026-12-07T02:43:01.189Z",
   "assets": [
+    {
+      "key": "arena.barrier.v1",
+      "name": "Concrete Barrier",
+      "description": "Low-poly jersey barrier with reflective hazard plates.",
+      "kind": "map",
+      "priority": "critical",
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/barrier_concrete_v1.glb",
+      "bytes": 18496,
+      "hash": "0bb95ea03ab460d72524650a4486c93427c3d17c9afb19c2e81451ecf811641f"
+    },
+    {
+      "key": "arena.crate.v1",
+      "name": "Steel Crate",
+      "description": "Reinforced modular supply crate with vertex-baked shading.",
+      "kind": "map",
+      "priority": "critical",
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/crate_steel_v1.glb",
+      "bytes": 31080,
+      "hash": "f7efaba937902ff812c8b30fb6a7c1dbeeedafb4ff41161665d033a219a69821"
+    },
+    {
+      "key": "arena.pillar.v1",
+      "name": "Concrete Pillar",
+      "description": "Octagonal support pillar with an illuminated accent band.",
+      "kind": "map",
+      "priority": "critical",
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/pillar_concrete_v1.glb",
+      "bytes": 11876,
+      "hash": "004f0c461599abaf4e268b5612aedcc37b155f756f8b72d7808c255c7c473f7c"
+    },
+    {
+      "key": "arena.ramp.v1",
+      "name": "Metal Ramp",
+      "description": "Playable access ramp with side rails and grip strips.",
+      "kind": "map",
+      "priority": "critical",
+      "version": "1.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/ramp_metal_v1.glb",
+      "bytes": 10976,
+      "hash": "5b3d4e7c757ea7ace12e273ebeab8eecc32a38f7dd9c036585c6f90e0d432707"
+    },
     {
       "key": "arena.urban.v1",
       "name": "Urban Arena Pack",
@@ -14,18 +62,6 @@
       "url": "/assets/models/arena_urban_v1.glb",
       "bytes": 7620,
       "hash": "db15946a995c0592beca9f1555c5028f1e7f03ade523653bf274178050440ce6"
-    },
-    {
-      "key": "weapon.rifle.v1",
-      "name": "AR-20 Rifle",
-      "description": "First-person assault rifle model and view-model rig.",
-      "kind": "weapon",
-      "priority": "critical",
-      "version": "1.0.0",
-      "mimeType": "model/gltf-binary",
-      "url": "/assets/models/weapon_rifle_v1.glb",
-      "bytes": 8560,
-      "hash": "13edf6334dd5892e89716af45f3184e389e35ddb00474e3f59261a58881f66c4"
     },
     {
       "key": "audio.combat.v1",
@@ -50,6 +86,18 @@
       "url": "/assets/audio/ui_v1.wav",
       "bytes": 9746,
       "hash": "812d7d73a42eaee1881debdf017d7b3f117b695bc5ac3b6d3c3dd42be6b62c2a"
+    },
+    {
+      "key": "weapon.rifle.v2",
+      "name": "AR-20 Mk II Rifle",
+      "description": "Stylized low-poly first-person assault rifle viewmodel.",
+      "kind": "weapon",
+      "priority": "critical",
+      "version": "2.0.0",
+      "mimeType": "model/gltf-binary",
+      "url": "/assets/models/weapon_rifle_v2.glb",
+      "bytes": 61256,
+      "hash": "654b37a27a3e2ee0175045e224b8eaf0f7f47a8577208d4f2ecb0c34c0455be4"
     }
   ]
 }

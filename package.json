@@ -12,7 +12,11 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "server": "tsx server/src/index.ts",
-    "assets:generate": "node scripts/generate-demo-assets.mjs"
+    "assets:generate": "node scripts/generate-demo-assets.mjs && node scripts/update-assets.mjs",
+    "assets:update": "node scripts/update-assets.mjs",
+    "assets:check": "node scripts/update-assets.mjs --check",
+    "assets:blender": "node scripts/blender/run.mjs",
+    "assets:all": "npm run assets:blender && npm run assets:update"
   },
   "engines": {
     "node": ">=22"

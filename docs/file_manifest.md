@@ -28,9 +28,22 @@ strikeZone/
 │     │  └─ ui_v1.wav
 │     └─ models/
 │        ├─ arena_urban_v1.glb
-│        └─ weapon_rifle_v1.glb
+│        ├─ barrier_concrete_v1.glb
+│        ├─ crate_steel_v1.glb
+│        ├─ pillar_concrete_v1.glb
+│        ├─ ramp_metal_v1.glb
+│        └─ weapon_rifle_v2.glb
 ├─ scripts/
-│  └─ generate-demo-assets.mjs
+│  ├─ asset-metadata.json
+│  ├─ generate-demo-assets.mjs
+│  ├─ update-assets.mjs
+│  └─ blender/
+│     ├─ README.md
+│     ├─ sz_common.py
+│     ├─ generate_arena_kit.py
+│     ├─ generate_rifle_v2.py
+│     ├─ generate_all.py
+│     └─ run.mjs
 ├─ server/
 │  └─ src/
 │     └─ index.ts
@@ -102,7 +115,7 @@ strikeZone/
 | `network/NetworkClient.ts` | Active | WebSocket connect/reconnect, deferred room join, handshake, RTT ping, input/shoot send, snapshot and combat callbacks. |
 | `ui/Hud.ts` | Active | Overlay/deploy state, network/stats, health bar, K/D, scoreboard, kill feed, hit markers, death overlay, match banner, round-over board, room name. |
 | `ui/DownloadLobby.ts` | Active | Pack manifest cards, streamed critical/optional downloads, live room selector, verification and entry gating. |
-| `core/AssetManager.ts` | Active | Versioned manifest, IndexedDB metadata, Cache API binaries, SHA-256 verification, cached GLTF parsing. |
+| `core/AssetManager.ts` | Active | Versioned manifest, IndexedDB metadata, Cache API binaries, SHA-256 verification, cached GLTF parsing with `DRACOLoader`. |
 | `game/` | Planned | Future weapons, match state, and broader gameplay modules. |
 | `shared/` (client view) | Active | Client imports movement/combat/arena definitions directly from `shared/`. |
 
@@ -133,17 +146,30 @@ strikeZone/
 | `favicon.svg` | Active | App icon / browser tab mark. |
 | `version.json` | Generated | Schema-v1 asset manifest with URLs, sizes, SHA-256 hashes, and priorities. |
 | `assets/README.md` | Active | Explains runtime asset layout and the Phase 3 asset manager. |
-| `assets/models/arena_urban_v1.glb` | Generated | Demo arena/map pack binary. |
-| `assets/models/weapon_rifle_v1.glb` | Generated | Demo first-person rifle view-model. |
+| `assets/models/arena_urban_v1.glb` | Generated | Graybox arena/map pack binary. |
+| `assets/models/barrier_concrete_v1.glb` | Generated | Draco-compressed concrete barrier prop (252 tris). |
+| `assets/models/crate_steel_v1.glb` | Generated | Draco-compressed steel supply crate prop (436 tris). |
+| `assets/models/pillar_concrete_v1.glb` | Generated | Draco-compressed concrete pillar prop (192 tris). |
+| `assets/models/ramp_metal_v1.glb` | Generated | Draco-compressed metal access ramp prop (104 tris). |
+| `assets/models/weapon_rifle_v2.glb` | Generated | Draco-compressed AR-20 Mk II rifle view-model (940 tris). |
 | `assets/audio/combat_v1.wav` | Generated | Demo combat audio pack. |
 | `assets/audio/ui_v1.wav` | Generated | Demo UI audio pack. |
 | `assets/textures/` | Planned | Compressed KTX2/WebP textures. |
+| `draco/` | Generated | Three.js Draco decoder (`draco_decoder.js`, `.wasm`, `draco_wasm_wrapper.js`) served same-origin. |
 
 ## Scripts (`scripts/`)
 
 | Path | Status | Purpose |
 |---|---|---|
 | `generate-demo-assets.mjs` | Active | Reproducibly writes demo GLBs/WAVs and `public/version.json` (`npm run assets:generate`). |
+| `update-assets.mjs` | Active | Scans `public/assets/`, validates GLBs, hashes files, and rewrites `public/version.json` (`assets:update` / `assets:check`). |
+| `asset-metadata.json` | Active | Human metadata (key, name, kind, priority, version, ignore) keyed by asset path. |
+| `blender/README.md` | Active | Usage, asset specs, and Draco/vertex-colour contract for the Blender pipeline. |
+| `blender/sz_common.py` | Active | Scene reset, primitive builders, vertex-colour baking, triangle budget, Draco export, palette. |
+| `blender/generate_arena_kit.py` | Active | Generates barrier, crate, ramp, and pillar GLBs. |
+| `blender/generate_rifle_v2.py` | Active | Generates the AR-20 Mk II rifle view-model GLB. |
+| `blender/generate_all.py` | Active | Pipeline entry point (arena kit + rifle) for MCP `runpy` or headless Blender. |
+| `blender/run.mjs` | Active | Resolves Blender and runs the pipeline headlessly (`npm run assets:blender`). |
 
 ## Build & Generated Output
 

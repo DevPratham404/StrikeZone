@@ -2,7 +2,7 @@
 
 Browser-native 3D multiplayer FPS. Built with Vite, TypeScript, Three.js, Rapier, and a Node.js WebSocket server.
 
-> **Status:** Phase 5 audio, match state & multi-room lobby. Procedural Web Audio (HRTF spatial gunfire, impacts, footsteps, hit markers, respawn cues) + authoritative match rounds (Warmup/Active/Round Over), frag limit, round timer, and a room selector showing live player counts and timers.
+> **Status:** Phase 6 Blender MCP asset pipeline. Code-generated low-poly, Draco-compressed, vertex-coloured props (barrier, crate, ramp, pillar) and an upgraded AR-20 Mk II rifle, plus automated SHA-256 manifest refresh and same-origin Draco decoding. Built on Phase 5 audio, match state, and the multi-room lobby.
 
 ## Quick Start
 
@@ -29,6 +29,10 @@ Open <http://localhost:5173>. The WebSocket server runs at <http://localhost:808
 | `npm run preview` | Preview the production client build |
 | `npm run server` | Run the server once with `tsx` |
 | `npm run assets:generate` | Regenerate demo GLBs/WAVs and `public/version.json` |
+| `npm run assets:blender` | Run the Blender pipeline headlessly (resolves `BLENDER_PATH` or macOS app path) |
+| `npm run assets:update` | Hash `public/assets/` and rewrite `public/version.json` |
+| `npm run assets:check` | Fail if `public/version.json` is stale (CI guard) |
+| `npm run assets:all` | Blender generation followed by a manifest refresh |
 
 ### Environment
 
@@ -78,7 +82,21 @@ strikeZone/
 - [Task Backlog](docs/tasks.md)
 - [Bug Tracker](docs/bug_tracker.md)
 
-## Current Phase 5 Build
+## Current Phase 6 Build
+
+- **Blender MCP asset pipeline**: Python builders under `scripts/blender/` generate modular
+  arena props (concrete barrier, steel crate, metal ramp, concrete pillar) and an upgraded
+  AR-20 Mk II rifle view-model — each a separate `.glb` under 5,000 triangles.
+- **Draco geometry compression** (`KHR_draco_mesh_compression`, level 6) and baked `Col`
+  vertex colours (height/top-face gradient plus subtle variation as cheap AO) — no textures.
+- **Automated manifest refresh**: `scripts/update-assets.mjs` validates GLBs, computes SHA-256
+  and byte sizes, and rewrites `public/version.json`; `npm run assets:check` fails when stale.
+- **Same-origin Draco decoding**: `public/draco/` holds the Three.js decoder and `AssetManager`
+  configures `DRACOLoader` with `${BASE_URL}draco/`.
+- Cached AR-20 Mk II GLB parses through `GLTFLoader` + `DRACOLoader` and replaces the procedural
+  view-model.
+
+## Previous Phase 5 Build
 
 - Pointer-lock FPS camera with WASD, sprint, jump, and gravity.
 - Rapier kinematic character controller with collision, autostep, and snap-to-ground.
@@ -123,7 +141,8 @@ strikeZone/
 4. **Phase 3** — versioned IndexedDB + Cache API asset delivery. ✅
 5. **Phase 4** — hitscan combat, authoritative damage, respawn, K/D scoreboard. ✅
 6. **Phase 5** — procedural Web Audio (spatial gunfire, impacts, footsteps, hit markers, respawn cues) + authoritative match rounds (Warmup/Active/Round Over, frag limit, timer, round-over scoreboard) ✅
-7. **Phase 6** — presentation, Team Deathmatch, performance, security, deploy.
+7. **Phase 6** — Blender MCP asset pipeline: low-poly Draco-compressed props + rifle, vertex-colour AO, automated manifest hashing. ✅
+8. **Phase 7** — presentation, Team Deathmatch, performance, security, deploy.
 
 ## License
 

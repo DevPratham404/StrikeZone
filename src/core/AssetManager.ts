@@ -1,4 +1,5 @@
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 
 /**
  * Phase 3 asset delivery: a versioned manifest, IndexedDB metadata, Cache API
@@ -215,6 +216,7 @@ export class AssetManager {
   private cachePromise: Promise<Cache | null> | null = null;
   private readonly memoryRecords = new Map<string, AssetRecord>();
   private readonly memoryBlobs = new Map<string, Blob>();
+  private dracoLoader: DRACOLoader | null = null;
 
   constructor(options: AssetManagerOptions = {}) {
     const configuredManifest = import.meta.env.VITE_ASSET_MANIFEST_URL as
@@ -300,7 +302,7 @@ export class AssetManager {
    */
   async loadGLTF(
     key: string,
-    loader: GLTFLoader = new GLTFLoader(),
+    loader: GLTFLoader = this.createGLTFLoader(),
   ): Promise<GLTF> {
     const asset = await this.requireAsset(key);
     const blob = await this.getCachedBlob(key);
@@ -314,6 +316,17 @@ export class AssetManager {
         : "https://strikezone.local";
     const basePath = new URL("./", new URL(asset.url, origin)).toString();
     return loader.parseAsync(await blob.arrayBuffer(), basePath);
+  }
+
+  /** GLTFLoader configured with the local Draco decoder copied into `public/`. */
+  private createGLTFLoader(): GLTFLoader {
+    if (!this.dracoLoader) {
+      this.dracoLoader = new DRACOLoader();
+      this.dracoLoader.setDecoderPath(`${import.meta.env.BASE_URL}draco/`);
+    }
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(this.dracoLoader);
+    return loader;
   }
 
   /**
@@ -386,6 +399,8 @@ export class AssetManager {
   }
 
   async close(): Promise<void> {
+    this.dracoLoader?.dispose();
+    this.dracoLoader = null;
     if (this.dbPromise) {
       const db = await this.dbPromise;
       db?.close();

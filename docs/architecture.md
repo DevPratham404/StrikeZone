@@ -1,6 +1,6 @@
 # StrikeZone — Architecture
 
-> **Status:** Phase 5 audio, match state machine, and multi-room lobby implemented; update this document as implementation lands.
+> **Status:** Phase 6 Blender MCP asset pipeline implemented; update this document as implementation lands.
 > **Last updated:** 2026-12-07
 
 ## 1. Design Goals
@@ -249,7 +249,7 @@ When needed:
 ### 7.1 Manifest contract
 
 The manifest is served statically at `/version.json` (source: `public/version.json`) and generated
-by `npm run assets:generate`. Schema version 1:
+by `npm run assets:update` (or `npm run assets:all` after a Blender export). Schema version 1:
 
 ```json
 {
@@ -278,11 +278,35 @@ by `npm run assets:generate`. Schema version 1:
 SHA-256 `hash`, and a non-negative `bytes` value before use. Invalid manifests fail the lobby with a
 retry path.
 
-The checked-in assets are small, valid demo GLBs/WAVs generated reproducibly by
-`scripts/generate-demo-assets.mjs`; production art can replace the files without changing the
-manifest contract.
+The Phase 6 production assets are low-poly GLBs generated reproducibly by the Blender pipeline in
+`scripts/blender/` (arena props + AR-20 Mk II rifle) and registered by
+`scripts/update-assets.mjs` from `scripts/asset-metadata.json`. The older demo generator remains
+for bootstrapping audio and the arena placeholder.
 
-### 7.2 Storage split
+### 7.2 Blender MCP generation contract
+
+- Source of truth: Python builders in `scripts/blender/` (`sz_common.py`,
+  `generate_arena_kit.py`, `generate_rifle_v2.py`, `generate_all.py`).
+- Assets are generated either through the Blender MCP addon (`runpy.run_path`) or headlessly via
+  `npm run assets:blender`, which resolves the Blender executable and runs
+  `--background --factory-startup --python`.
+- Each asset is built from primitives, gets a baked `Col` vertex-colour layer (height/top-face
+  gradient + subtle sine variation as cheap AO), and is exported with Draco compression
+  (`KHR_draco_mesh_compression`, level 6).
+- The exporter enforces a **5 000 triangle** per-asset budget. Current props: barrier 252, crate
+  436, ramp 104, pillar 192, rifle 940.
+- Models are built with Blender +Y forward; `export_yup=True` maps that to glTF -Z so the rifle
+  points down the Three.js camera's forward axis.
+- `scripts/update-assets.mjs` recursively scans `public/assets/{models,audio,textures}`, validates
+  each GLB (magic/version, triangle budget, Draco, `COLOR_0`), computes SHA-256 + byte size, and
+  rewrites `public/version.json`. `npm run assets:check` fails CI when the manifest is stale.
+- Unknown files are admitted as `optional` with derived metadata; `scripts/asset-metadata.json`
+  supplies human names, semantic keys, `kind`, `priority`, and `version`, and can mark legacy files
+  as `ignore`.
+- Draco decoding uses Three.js `DRACOLoader` pointed at `${BASE_URL}draco/`; the decoder files are
+  copied into `public/draco/` so runtime loading stays same-origin and offline-friendly.
+
+### 7.3 Storage split
 
 - **IndexedDB (`strikezone-assets`)** — `records` holds one row per asset (key, version, hash,
   byte size, cache key, kind, `updatedAt`, `lastUsedAt`); `meta` holds the last manifest. It is the
@@ -296,7 +320,7 @@ manifest contract.
 `isCached()` requires both a matching IndexedDB record (hash + version + cache key) and a Cache API
 entry, so a partially-written download is never treated as ready.
 
-### 7.3 Download behavior
+### 7.4 Download behavior
 
 1. `DownloadLobby.start()` fetches `/version.json` with `cache: "no-store"` and a 12 s timeout.
 2. The lobby renders every pack, probes `isCached()`, and shows cached packs immediately.
@@ -310,14 +334,15 @@ entry, so a partially-written download is never treated as ready.
 7. On every manifest load, stale records/cache entries (unknown key or changed hash/version) are
    pruned in the background.
 
-### 7.4 Cached GLTFLoader integration
+### 7.5 Cached GLTFLoader integration
 
 `Game` asks `AssetManager.loadGLTF(key)` for the critical weapon pack. The manager resolves the
 cached `Blob` from Cache API (or memory) and calls `GLTFLoader.parseAsync(arrayBuffer, basePath)`
-directly, so no network request occurs on match load. The procedural view-model is replaced only
-after a successful parse; otherwise the game keeps the fallback weapon. `Game.refreshCachedAssets()`
-is called when the lobby finishes critical downloads, and again safe on reload because the cache is
-checked first.
+directly, so no network request occurs on match load. The loader is configured with a cached
+`DRACOLoader` (`${BASE_URL}draco/`) for Phase 6 compressed GLBs. The procedural view-model is
+replaced only after a successful parse; otherwise the game keeps the fallback weapon.
+`Game.refreshCachedAssets()` is called when the lobby finishes critical downloads, and again safe on
+reload because the cache is checked first.
 
 ## 8. Performance Budgets
 

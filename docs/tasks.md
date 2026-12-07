@@ -14,6 +14,7 @@
 | 3 | Asset delivery system | Completed |
 | 4 | Combat, damage & health sync | Completed |
 | 5 | Audio, match state & multi-room lobby | In Progress |
+| 6 | Blender MCP asset pipeline | Completed |
 
 ---
 
@@ -98,6 +99,18 @@
 | 5.10 | Full match state machine | Completed | `server/src/match/MatchManager.ts` (`WARMUP`, `ACTIVE`, `ROUND_OVER`), protocol v5 |
 | 5.11 | Multi-room server + lobby room selection | Completed | `server/src/room/Room.ts`, `/rooms` endpoint, lobby room cards with player counts/phase/timer |
 
+## Phase 6 — Blender MCP Asset Pipeline
+
+| # | Task | Status | Notes |
+|---|---|---|---|
+| 6.1 | Blender MCP connection + scripted generation | Completed | Live Blender 5.1.2, addon 2.2, protocol 18 |
+| 6.2 | Modular arena props (barrier, crate, ramp, pillar) | Completed | `scripts/blender/generate_arena_kit.py`; 104–436 tris each |
+| 6.3 | Upgraded rifle viewmodel | Completed | `weapon_rifle_v2.glb`, 940 tris, accented low-poly |
+| 6.4 | Draco compression + vertex-colour AO | Completed | `KHR_draco_mesh_compression` level 6; `Col` byte-colour layer |
+| 6.5 | Automated manifest/hash refresh | Completed | `scripts/update-assets.mjs`, `npm run assets:update` / `assets:check` |
+| 6.6 | Draco decoding in the client | Completed | `DRACOLoader` + `public/draco/` decoder |
+| 6.7 | Production arena art replacement | Todo | Modular props generated; map dressing/collision authoring next |
+
 ---
 
 ## Blocked / Needs Decision
@@ -106,7 +119,7 @@
 |---|---|---|
 | Character controller model | Rapier kinematic vs. dynamic spike | Engineering |
 | Binary snapshots | Phase 2 JSON baseline validated | Engineering |
-| Asset pipeline (Draco/KTX2) | Phase 3 scope | Art + Engineering |
+| Asset pipeline (Draco/KTX2) | Draco + vertex colours done; KTX2 texture compression pending | Art + Engineering |
 | Final hosting/region strategy | Phase 5 | Product |
 
 ## Definition of Done (per task)

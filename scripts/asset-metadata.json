@@ -1,0 +1,69 @@
+{
+  "assets/models/arena_urban_v1.glb": {
+    "key": "arena.urban.v1",
+    "name": "Urban Arena Pack",
+    "description": "Graybox map kit, collision props, and spawn beacons.",
+    "kind": "map",
+    "priority": "critical",
+    "version": "1.0.0"
+  },
+  "assets/models/barrier_concrete_v1.glb": {
+    "key": "arena.barrier.v1",
+    "name": "Concrete Barrier",
+    "description": "Low-poly jersey barrier with reflective hazard plates.",
+    "kind": "map",
+    "priority": "critical",
+    "version": "1.0.0"
+  },
+  "assets/models/crate_steel_v1.glb": {
+    "key": "arena.crate.v1",
+    "name": "Steel Crate",
+    "description": "Reinforced modular supply crate with vertex-baked shading.",
+    "kind": "map",
+    "priority": "critical",
+    "version": "1.0.0"
+  },
+  "assets/models/ramp_metal_v1.glb": {
+    "key": "arena.ramp.v1",
+    "name": "Metal Ramp",
+    "description": "Playable access ramp with side rails and grip strips.",
+    "kind": "map",
+    "priority": "critical",
+    "version": "1.0.0"
+  },
+  "assets/models/pillar_concrete_v1.glb": {
+    "key": "arena.pillar.v1",
+    "name": "Concrete Pillar",
+    "description": "Octagonal support pillar with an illuminated accent band.",
+    "kind": "map",
+    "priority": "critical",
+    "version": "1.0.0"
+  },
+  "assets/models/weapon_rifle_v2.glb": {
+    "key": "weapon.rifle.v2",
+    "name": "AR-20 Mk II Rifle",
+    "description": "Stylized low-poly first-person assault rifle viewmodel.",
+    "kind": "weapon",
+    "priority": "critical",
+    "version": "2.0.0"
+  },
+  "assets/models/weapon_rifle_v1.glb": {
+    "ignore": true
+  },
+  "assets/audio/combat_v1.wav": {
+    "key": "audio.combat.v1",
+    "name": "Combat Audio Pack",
+    "description": "Weapon body, impacts, and arena ambience samples.",
+    "kind": "audio",
+    "priority": "optional",
+    "version": "1.0.0"
+  },
+  "assets/audio/ui_v1.wav": {
+    "key": "audio.ui.v1",
+    "name": "UI Audio Pack",
+    "description": "Menu clicks, deploy cues, and countdown stingers.",
+    "kind": "audio",
+    "priority": "optional",
+    "version": "1.0.0"
+  }
+}
